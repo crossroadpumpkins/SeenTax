@@ -18,11 +18,23 @@
 #include "Timing.h"
 #include "WindowsHeaders.h"
 
+#include <dcomp.h>
+
+#pragma comment(lib, "dcomp")
+
 namespace seentax
 {
     namespace
     {
         constexpr auto kIdleWait = std::chrono::milliseconds(500);
+        constexpr DWORD kCompositorWaitMs = 100;
+        constexpr auto kShortestTick = std::chrono::milliseconds(2);
+
+        struct Tick
+        {
+            Clock::time_point at;
+            DWORD compositorStatus = 0;
+        };
 
         winrt::handle CreateHighResolutionTimer()
         {
@@ -52,6 +64,33 @@ namespace seentax
         {
             return std::lround(a.x) == std::lround(b.x) && std::lround(a.y) == std::lround(b.y);
         }
+
+        Tick WaitForNextFrame(const winrt::handle& timer, Clock::time_point lastTick, Clock::duration period)
+        {
+            const DWORD status = DCompositionWaitForCompositorClock(0, nullptr, kCompositorWaitMs);
+            const auto now = Clock::now();
+            if (status == 0 && now - lastTick >= kShortestTick)
+            {
+                return { now, status };
+            }
+            const auto next = std::max(lastTick + period, now);
+            SleepUntil(timer, next);
+            return { next, status == 0 ? static_cast<DWORD>(WAIT_TIMEOUT) : status };
+        }
+
+        void LogTiming(const Tick& tick, bool& loggedClock, bool& loggedTimer)
+        {
+            if (tick.compositorStatus == 0 && !loggedClock)
+            {
+                loggedClock = true;
+                Log("Cursor updates follow the screen's refresh (compositor clock)");
+            }
+            else if (tick.compositorStatus != 0 && !loggedTimer)
+            {
+                loggedTimer = true;
+                Log("Cursor updates fell back to a timer (compositor clock status 0x{:08X})", tick.compositorStatus);
+            }
+        }
     }
 
     CursorDriver::CursorDriver(bool dryRun, std::function<void()> onScreenshot)
@@ -69,7 +108,9 @@ namespace seentax
         {
             const auto timer = CreateHighResolutionTimer();
             const auto period = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(1.0 / m_refreshRateHz));
-            auto nextTick = Clock::now();
+            auto lastTick = Clock::now();
+            bool loggedClock = false;
+            bool loggedTimer = false;
             while (!stop.stop_requested())
             {
                 if (const auto gestures = m_gestures.Take())
@@ -79,8 +120,9 @@ namespace seentax
                 std::optional<PointerSample> sample;
                 if (m_controller.Active())
                 {
-                    nextTick = std::max(nextTick + period, Clock::now());
-                    SleepUntil(timer, nextTick);
+                    const auto tick = WaitForNextFrame(timer, lastTick, period);
+                    LogTiming(tick, loggedClock, loggedTimer);
+                    lastTick = tick.at;
                     sample = m_samples.Take();
                     ++m_updates;
                 }
@@ -88,9 +130,14 @@ namespace seentax
                 {
                     // Nothing to move: wait for the tracker instead of ticking idly.
                     sample = m_samples.WaitAndTake(stop, kIdleWait);
-                    nextTick = Clock::now();
+                    lastTick = Clock::now();
                 }
-                Execute(m_controller.Update(sample, Clock::now()));
+                const bool moved = Execute(m_controller.Update(sample, Clock::now()));
+                if (m_controller.FollowsMovingHand())
+                {
+                    ++m_movingUpdates;
+                    m_stalledUpdates += moved ? 0 : 1;
+                }
             }
         }
         catch (const std::exception& error)
@@ -103,13 +150,14 @@ namespace seentax
         }
     }
 
-    void CursorDriver::Execute(const PointerCommand& command)
+    bool CursorDriver::Execute(const PointerCommand& command)
     {
         const bool usesButton = command.button != ButtonAction::None;
+        bool moved = false;
         if (command.moveTo)
         {
             // Before a button action, move even to the same pixel: the real mouse may have been nudged since.
-            Move(*command.moveTo, usesButton);
+            moved = Move(*command.moveTo, usesButton);
         }
         if (usesButton)
         {
@@ -127,6 +175,7 @@ namespace seentax
         {
             Perform(command.system);
         }
+        return moved;
     }
 
     void CursorDriver::Apply(ButtonAction button)
@@ -245,18 +294,20 @@ namespace seentax
         Log("{}", line);
     }
 
-    void CursorDriver::Move(Point2 desktopFraction, bool evenIfSamePixel)
+    bool CursorDriver::Move(Point2 desktopFraction, bool evenIfSamePixel)
     {
         // A still hand shouldn't flood Windows with moves to the same pixel.
         const auto pixel = ToDesktopPixels(desktopFraction, m_desktop);
-        if (!evenIfSamePixel && m_lastMovePixel && SamePixel(*m_lastMovePixel, pixel))
+        const bool newPixel = !m_lastMovePixel || !SamePixel(*m_lastMovePixel, pixel);
+        if (!newPixel && !evenIfSamePixel)
         {
-            return;
+            return false;
         }
         m_lastMovePixel = pixel;
         if (!m_dryRun)
         {
             MoveCursorTo(desktopFraction);
         }
+        return newPixel;
     }
 }

@@ -72,9 +72,10 @@ namespace seentax
     class PinchDetector
     {
     public:
-        static constexpr float kPressBelow = 0.30f;
-        static constexpr float kReleaseAbove = 0.40f;
+        static constexpr float kPressBelow = 0.36f;
+        static constexpr float kReleaseAbove = 0.46f;
         static constexpr float kReleaseRise = 0.12f;    // opening this far above the pinch's lowest ratio also ends it
+        static constexpr int kFramesToRelease = 2;
         static constexpr float kMinClosingDrop = 0.10f; // the fall needed within kClosingTime to start a pinch
         static constexpr std::chrono::milliseconds kClosingTime{ 400 };
         static constexpr float kMinPresence = 0.8f; // as in the model's reference code (OpenCV Model Zoo)
@@ -99,6 +100,7 @@ namespace seentax
         bool m_pinched = false;
         float m_ratio = 0.0f;
         float m_lowestWhilePinched = 0.0f;
+        int m_framesOpen = 0;
         PinchBlocker m_blocker = PinchBlocker::None;
         std::optional<float> m_handSize;
         std::optional<Time> m_lastTime;

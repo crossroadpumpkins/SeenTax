@@ -18,6 +18,7 @@ namespace seentax
         static constexpr float kMinClosingDrop = 0.4f;
         static constexpr std::chrono::milliseconds kClosingTime{ 500 };
         static constexpr float kMinPresence = 0.8f;
+        static constexpr int kFramesToOpen = 2;
 
         bool Update(float ratio, float handPresence, std::chrono::steady_clock::time_point time);
 
@@ -32,6 +33,7 @@ namespace seentax
 
         bool m_closed = false;
         float m_ratio = 0.0f;
+        int m_framesOpen = 0;
         RecentRatios m_ratios{ kClosingTime };
     };
 }

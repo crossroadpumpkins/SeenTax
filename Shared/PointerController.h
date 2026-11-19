@@ -193,7 +193,14 @@ namespace seentax
         static constexpr float kPredictionFullSpeed = 0.7f;
         static constexpr std::chrono::milliseconds kMaxFistTapDuration{ 500 };
         static constexpr float kScrollNotchesPerCameraHeight = 40.0f;
-        static constexpr std::chrono::milliseconds kLostHandGrace{ 200 };
+        static constexpr std::chrono::milliseconds kLostHandGrace{ 350 };
+        static constexpr float kPartlyOpenRise = 0.18f;
+        static constexpr std::chrono::milliseconds kPartlyOpenFor{ 300 };
+        static constexpr std::chrono::milliseconds kPinchSmoothing{ 70 };
+        static constexpr std::chrono::milliseconds kGripFollowing{ 1000 };
+        static constexpr float kGlideFrames = 1.2f;
+        static constexpr std::chrono::milliseconds kMaxGlideGap{ 500 };
+        static constexpr float kMovingHandSpeed = 0.15f;
 
         void SetGestures(const GestureMap& gestures) { m_gestures = gestures; }
 
@@ -202,6 +209,8 @@ namespace seentax
 
         // A hand in view or a gesture in progress: there's work on every refresh.
         bool Active() const;
+
+        bool FollowsMovingHand() const;
 
     private:
         enum class State
@@ -216,6 +225,9 @@ namespace seentax
             Scrolling,
         };
 
+        PointerCommand Decide(std::optional<PointerSample> sample, SteadyTime now);
+        PointerCommand Follow(const PointerSample& latest, SteadyTime now);
+        Point2 Glide(Point2 goal, const PointerSample& latest, SteadyTime now);
         std::optional<Trigger> StartingTrigger(const PointerSample& sample) const;
         bool Uses(Trigger trigger) const;
         bool Closed(const PointerSample& sample) const;
@@ -231,12 +243,17 @@ namespace seentax
         PointerCommand WhileHeld(const PointerSample& latest, SteadyTime now);
         PointerCommand StartScroll(const PointerSample& latest, SteadyTime now);
         PointerCommand WhileScrolling(const PointerSample& latest, SteadyTime now);
-        bool StillHeld(const PointerSample& sample) const;
+        bool CursorFollowsHand() const;
+        bool StillClosed(const PointerSample& sample) const;
+        void BeginPinch(const PointerSample& latest);
+        void TrackPinch(const PointerSample& sample);
+        bool StillPinched() const;
         bool HandGone(const PointerSample& latest, SteadyTime now);
         PointerCommand Ignore(GestureEvent reason, const PointerSample& latest, SteadyTime now);
         PointerCommand Cancel(SteadyTime now);
         bool MovedAway(const PointerSample& latest) const;
         void Remember(const PointerSample& sample);
+        void NoteFrameInterval(const PointerSample& sample);
         void Enter(State state, SteadyTime now);
         Point2 PositionBefore(SteadyTime time) const;
 
@@ -248,9 +265,20 @@ namespace seentax
         Trigger m_trigger = Trigger::IndexPinch;
         Point2 m_spot;       // where the gesture clicks or presses
         Point2 m_pinchStart; // the hand when the pinch began
+        float m_pinchValue = 0.0f;
+        float m_grip = 0.0f;
+        int m_framesOpen = 0;
+        std::optional<SteadyTime> m_partlyOpenSince;
+        SteadyTime m_pinchSampleAt{};
         float m_scrollFrom = 0.0f;
         int m_notchesSent = 0;
         std::optional<SteadyTime> m_handMissingSince;
         FrameDetector m_frame;
+        std::optional<Point2> m_sent;
+        SteadyTime m_sentAt{};
+        Point2 m_glideFrom;
+        SteadyTime m_glideStart{};
+        SteadyTime m_glideSample{};
+        float m_frameSeconds = 1.0f / 30.0f;
     };
 }

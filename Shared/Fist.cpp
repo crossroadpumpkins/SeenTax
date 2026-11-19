@@ -38,9 +38,11 @@ namespace seentax
         m_ratio = m_ratios.Median(ratio);
         if (m_closed)
         {
-            if (m_ratio >= kOpenAbove)
+            m_framesOpen = m_ratio >= kOpenAbove ? m_framesOpen + 1 : 0;
+            if (m_framesOpen >= kFramesToOpen)
             {
                 m_closed = false;
+                m_framesOpen = 0;
                 m_ratios.Forget();
             }
             m_ratios.Remember(time, m_ratio);
@@ -52,6 +54,7 @@ namespace seentax
             return false;
         }
         m_closed = true;
+        m_framesOpen = 0;
         return true;
     }
 

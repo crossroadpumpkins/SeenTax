@@ -64,9 +64,12 @@ namespace seentax
 
     std::string CursorStatus(bool dryRun, const CursorDriver::Activity& activity, double seconds)
     {
+        const std::string stalls = activity.movingUpdates > 0 ? std::format(" (stalled on {:.0f}% of {} while the hand moved)",
+                                                                            100.0 * activity.stalledUpdates / activity.movingUpdates, activity.movingUpdates)
+                                                              : std::string();
         return std::format(
-            "{}, {:.0f} updates/s, {} left clicks, {} right clicks, {} double clicks, {} holds, {} windows closed, {} screenshots, {} wheel notches",
-            dryRun ? "dry run (--no-cursor)" : "on", activity.updates / seconds, activity.leftClicks, activity.rightClicks, activity.doubleClicks,
+            "{}, {:.0f} updates/s{}, {} left clicks, {} right clicks, {} double clicks, {} holds, {} windows closed, {} screenshots, {} wheel notches",
+            dryRun ? "dry run (--no-cursor)" : "on", activity.updates / seconds, stalls, activity.leftClicks, activity.rightClicks, activity.doubleClicks,
             activity.holds, activity.windowsClosed, activity.screenshots, activity.wheelNotches);
     }
 

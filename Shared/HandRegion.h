@@ -19,7 +19,7 @@ namespace seentax
     };
 
     inline constexpr float kTooFarBelow = 0.30f;
-    inline constexpr float kTooCloseAbove = 0.70f;
+    inline constexpr float kTooCloseAbove = 0.90f;
 
     constexpr HandDistance DistanceOf(float squareInPictureHeights)
     {

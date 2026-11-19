@@ -48,6 +48,8 @@ namespace seentax
         static constexpr std::chrono::milliseconds kSwitchHandsAfter{ 500 };
         static constexpr float kSameHandDistance = 1.0f;
         static constexpr float kFailedCandidateDistance = 0.5f;
+        static constexpr float kLookAgainEnlarge = 1.5f;
+        static constexpr std::chrono::milliseconds kPredictWithin{ 100 };
         static constexpr float kOtherHandMinDistance = 0.5f;
         static constexpr std::chrono::milliseconds kOtherHandGrace{ 300 };
         static constexpr std::chrono::milliseconds kOtherHandSearchEvery{ 200 };
@@ -61,6 +63,7 @@ namespace seentax
         TrackedFrame FindHand(const RgbImageView& image, Clock::time_point time);
         TrackedFrame Follow(const RgbImageView& image, const SquareRegion& region, Clock::time_point time);
         TrackedFrame Search(const RgbImageView& image, Clock::time_point time);
+        std::optional<TrackedFrame> LookAgain(const RgbImageView& image, Clock::time_point time);
         bool IsActiveHand(const TrackedFrame& frame) const;
         void Keep(TrackedFrame& frame, Clock::time_point time);
         void LookForOtherHand(const RgbImageView& image, Clock::time_point time, TrackedFrame& frame);

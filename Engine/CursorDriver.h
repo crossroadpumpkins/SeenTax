@@ -35,6 +35,8 @@ namespace seentax
         struct Activity
         {
             int updates = 0;
+            int movingUpdates = 0;
+            int stalledUpdates = 0;
             int leftClicks = 0;
             int rightClicks = 0;
             int doubleClicks = 0;
@@ -45,14 +47,15 @@ namespace seentax
         };
         Activity TakeActivity()
         {
-            return { m_updates.exchange(0), m_leftClicks.exchange(0), m_rightClicks.exchange(0), m_doubleClicks.exchange(0),
+            return { m_updates.exchange(0), m_movingUpdates.exchange(0), m_stalledUpdates.exchange(0), m_leftClicks.exchange(0),
+                     m_rightClicks.exchange(0), m_doubleClicks.exchange(0),
                      m_holds.exchange(0), m_windowsClosed.exchange(0), m_screenshots.exchange(0), m_wheelNotches.exchange(0) };
         }
 
     private:
         void Run(std::stop_token stop);
-        void Execute(const PointerCommand& command);
-        void Move(Point2 desktopFraction, bool evenIfSamePixel);
+        bool Execute(const PointerCommand& command);
+        bool Move(Point2 desktopFraction, bool evenIfSamePixel);
         void Apply(ButtonAction button);
         void Scroll(int wheelNotches);
         void Perform(SystemAction action);
@@ -71,6 +74,8 @@ namespace seentax
         std::optional<Point2> m_lastMovePixel;
         bool m_leftDown = false;
         std::atomic<int> m_updates{ 0 };
+        std::atomic<int> m_movingUpdates{ 0 };
+        std::atomic<int> m_stalledUpdates{ 0 };
         std::atomic<int> m_leftClicks{ 0 };
         std::atomic<int> m_rightClicks{ 0 };
         std::atomic<int> m_doubleClicks{ 0 };

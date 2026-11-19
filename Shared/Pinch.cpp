@@ -36,10 +36,12 @@ namespace seentax
         if (m_pinched)
         {
             m_lowestWhilePinched = std::min(m_lowestWhilePinched, m_ratio);
-            if (m_ratio >= Threshold())
+            m_framesOpen = m_ratio >= Threshold() ? m_framesOpen + 1 : 0;
+            if (m_framesOpen >= kFramesToRelease)
             {
                 m_pinched = false;
-                m_ratios.Forget(); // the next pinch must close quickly from here
+                m_framesOpen = 0;
+                m_ratios.Forget();
             }
             m_ratios.Remember(time, m_ratio);
             return m_pinched;
@@ -63,6 +65,7 @@ namespace seentax
         }
         m_pinched = true;
         m_lowestWhilePinched = m_ratio;
+        m_framesOpen = 0;
         return true;
     }
 

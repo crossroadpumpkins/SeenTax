@@ -104,8 +104,15 @@ namespace seentax
 
     TrackedFrame HandTracker::Search(const RgbImageView& image, Clock::time_point time)
     {
-        const auto palms = DetectPalms(image);
         const bool anyHand = !m_activeRegion || time - m_activeSeenAt >= kSwitchHandsAfter;
+        if (!anyHand)
+        {
+            if (auto frame = LookAgain(image, time))
+            {
+                return *frame;
+            }
+        }
+        const auto palms = DetectPalms(image);
         const auto failedCandidate = std::exchange(m_failedCandidate, std::nullopt);
         TrackedFrame first;
         first.ranPalmDetector = true;
@@ -155,6 +162,25 @@ namespace seentax
         return first;
     }
 
+    std::optional<TrackedFrame> HandTracker::LookAgain(const RgbImageView& image, Clock::time_point time)
+    {
+        TrackedFrame frame;
+        frame.handRegion = *m_activeRegion;
+        frame.handRegion->size *= kLookAgainEnlarge;
+        FindLandmarks(image, frame);
+        if (!IsActiveHand(frame))
+        {
+            return std::nullopt;
+        }
+        frame.check = m_verifier.Start(SightingOf(frame, image), true, time);
+        if (frame.check != HandCheck::Hand)
+        {
+            return std::nullopt;
+        }
+        Keep(frame, time);
+        return frame;
+    }
+
     bool HandTracker::IsActiveHand(const TrackedFrame& frame) const
     {
         return Near(HandRegionFromLandmarks(frame.landmarks), *m_activeRegion, kSameHandDistance);
@@ -163,8 +189,14 @@ namespace seentax
     void HandTracker::Keep(TrackedFrame& frame, Clock::time_point time)
     {
         frame.handFound = true;
-        m_followRegion = HandRegionFromLandmarks(frame.landmarks);
-        m_activeRegion = m_followRegion;
+        const auto region = HandRegionFromLandmarks(frame.landmarks);
+        m_followRegion = region;
+        if (m_activeRegion && time > m_activeSeenAt && time - m_activeSeenAt < kPredictWithin)
+        {
+            m_followRegion->centerX += region.centerX - m_activeRegion->centerX;
+            m_followRegion->centerY += region.centerY - m_activeRegion->centerY;
+        }
+        m_activeRegion = region;
         m_activeSeenAt = time;
     }
 
@@ -255,3 +287,4 @@ namespace seentax
         return palms;
     }
 }
+    

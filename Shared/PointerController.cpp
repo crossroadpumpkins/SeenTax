@@ -4,12 +4,22 @@
 #include <algorithm>
 #include <cmath>
 #include <ranges>
+#include <utility>
 
 namespace seentax
 {
     namespace
     {
         constexpr std::chrono::milliseconds kHistoryLength{ 500 };
+        constexpr float kShortestFrame = 0.005f;
+        constexpr float kLongestFrame = 0.1f;
+        constexpr float kFrameAveraging = 0.1f;
+        constexpr std::chrono::milliseconds kLongestRefresh{ 50 };
+
+        float Blend(float seconds, std::chrono::milliseconds timeConstant)
+        {
+            return 1.0f - std::exp(-seconds / std::chrono::duration<float>(timeConstant).count());
+        }
 
         float HandSpeed(const PointerSample& sample)
         {
@@ -27,18 +37,25 @@ namespace seentax
             const float seconds = std::chrono::duration<float>(ahead).count() * fadeIn;
             return { sample.position.x + sample.velocity.x * seconds, sample.position.y + sample.velocity.y * seconds };
         }
-
-        PointerCommand Follow(const PointerSample& latest, SteadyTime now)
-        {
-            return latest.handPresent ? PointerCommand{ Predict(latest, now) } : PointerCommand{};
-        }
     }
 
     PointerCommand PointerController::Update(std::optional<PointerSample> sample, SteadyTime now)
     {
+        auto command = Decide(std::move(sample), now);
+        if (command.moveTo)
+        {
+            m_sent = command.moveTo;
+            m_sentAt = now;
+        }
+        return command;
+    }
+
+    PointerCommand PointerController::Decide(std::optional<PointerSample> sample, SteadyTime now)
+    {
         if (sample)
         {
             Remember(*sample);
+            TrackPinch(*sample);
             if (m_frame.Update(sample->framed && m_state == State::Following, sample->capturedAt))
             {
                 return { .event = GestureEvent::Screenshot, .system = SystemAction::Screenshot };
@@ -80,7 +97,7 @@ namespace seentax
             {
                 return Cancel(now);
             }
-            if (!Closed(latest))
+            if (!StillClosed(latest))
             {
                 if (ActionFor(Gesture::DoubleTap))
                 {
@@ -98,6 +115,7 @@ namespace seentax
         case State::WaitingForSecondPinch:
             if (Closed(latest))
             {
+                BeginPinch(latest);
                 Enter(State::SecondPinch, now);
                 return {};
             }
@@ -112,7 +130,7 @@ namespace seentax
             {
                 return Cancel(now);
             }
-            if (!Closed(latest))
+            if (!StillClosed(latest))
             {
                 return Perform(Gesture::DoubleTap, now);
             }
@@ -138,6 +156,35 @@ namespace seentax
     bool PointerController::Active() const
     {
         return m_state != State::Following || (!m_history.empty() && m_history.back().handPresent);
+    }
+
+    bool PointerController::FollowsMovingHand() const
+    {
+        return !m_history.empty() && m_history.back().handPresent && CursorFollowsHand() && HandSpeed(m_history.back()) >= kMovingHandSpeed;
+    }
+
+    PointerCommand PointerController::Follow(const PointerSample& latest, SteadyTime now)
+    {
+        if (!latest.handPresent)
+        {
+            return {};
+        }
+        return { Glide(Predict(latest, now), latest, now) };
+    }
+
+    Point2 PointerController::Glide(Point2 goal, const PointerSample& latest, SteadyTime now)
+    {
+        if (latest.capturedAt != m_glideSample)
+        {
+            m_glideSample = latest.capturedAt;
+            const auto sinceSent = now - m_sentAt;
+            const bool continuing = m_sent && sinceSent < kMaxGlideGap;
+            m_glideFrom = continuing ? *m_sent : goal;
+            m_glideStart = continuing && sinceSent <= kLongestRefresh ? m_sentAt : now;
+        }
+        const float elapsed = std::chrono::duration<float>(now - m_glideStart).count();
+        const float progress = std::clamp(elapsed / (kGlideFrames * m_frameSeconds), 0.0f, 1.0f);
+        return { m_glideFrom.x + (goal.x - m_glideFrom.x) * progress, m_glideFrom.y + (goal.y - m_glideFrom.y) * progress };
     }
 
     std::optional<Trigger> PointerController::StartingTrigger(const PointerSample& sample) const
@@ -210,6 +257,7 @@ namespace seentax
         }
         m_spot = PositionBefore(latest.capturedAt - kPinchLookBack);
         m_pinchStart = latest.position;
+        BeginPinch(latest);
         Enter(State::FirstPinch, now);
         return { m_spot };
     }
@@ -280,8 +328,8 @@ namespace seentax
         {
             Enter(State::Dragging, now);
         }
-        const Point2 at = m_state == State::Dragging ? Predict(latest, now) : m_spot;
-        if (!StillHeld(latest))
+        const Point2 at = m_state == State::Dragging ? Glide(Predict(latest, now), latest, now) : m_spot;
+        if (!StillPinched())
         {
             Enter(AfterRelease(), now);
             return { at, ButtonAction::LeftUp, GestureEvent::LetGo };
@@ -308,7 +356,7 @@ namespace seentax
         {
             return { .moveTo = m_spot };
         }
-        if (!StillHeld(latest))
+        if (!StillPinched())
         {
             Enter(AfterRelease(), now);
             return { .event = GestureEvent::LetGo };
@@ -319,9 +367,53 @@ namespace seentax
         return { .moveTo = m_spot, .wheelNotches = step };
     }
 
-    bool PointerController::StillHeld(const PointerSample& sample) const
+    bool PointerController::CursorFollowsHand() const
     {
-        return sample.pinchRatio[SlotOf(FingerOf(m_trigger))] < PinchDetector::kReleaseAbove;
+        return (m_state == State::Following && !m_frame.Framing()) || m_state == State::IgnoringPinch || m_state == State::Dragging;
+    }
+
+    bool PointerController::StillClosed(const PointerSample& sample) const
+    {
+        return m_trigger == Trigger::Fist ? sample.fist : StillPinched();
+    }
+
+    void PointerController::BeginPinch(const PointerSample& latest)
+    {
+        m_pinchValue = latest.pinchRatio[SlotOf(FingerOf(m_trigger))];
+        m_grip = m_pinchValue;
+        m_framesOpen = 0;
+        m_partlyOpenSince.reset();
+        m_pinchSampleAt = latest.capturedAt;
+    }
+
+    void PointerController::TrackPinch(const PointerSample& sample)
+    {
+        if (!sample.handPresent || sample.capturedAt <= m_pinchSampleAt)
+        {
+            return;
+        }
+        const float seconds = std::chrono::duration<float>(sample.capturedAt - m_pinchSampleAt).count();
+        m_pinchSampleAt = sample.capturedAt;
+        const float ratio = sample.pinchRatio[SlotOf(FingerOf(m_trigger))];
+        m_pinchValue += (ratio - m_pinchValue) * Blend(seconds, kPinchSmoothing);
+        m_framesOpen = m_pinchValue >= PinchDetector::kReleaseAbove ? m_framesOpen + 1 : 0;
+        if (m_pinchValue >= m_grip + kPartlyOpenRise)
+        {
+            if (!m_partlyOpenSince)
+            {
+                m_partlyOpenSince = sample.capturedAt;
+            }
+            return;
+        }
+        m_partlyOpenSince.reset();
+        m_grip += (m_pinchValue - m_grip) * Blend(seconds, kGripFollowing);
+    }
+
+    bool PointerController::StillPinched() const
+    {
+        const bool fullyOpen = m_framesOpen >= PinchDetector::kFramesToRelease;
+        const bool partlyOpen = m_partlyOpenSince && m_pinchSampleAt - *m_partlyOpenSince >= kPartlyOpenFor;
+        return !fullyOpen && !partlyOpen;
     }
 
     bool PointerController::HandGone(const PointerSample& latest, SteadyTime now)
@@ -364,10 +456,24 @@ namespace seentax
         {
             m_presentSince = sample.capturedAt;
         }
+        NoteFrameInterval(sample);
         m_history.push_back(sample);
         while (m_history.front().capturedAt < sample.capturedAt - kHistoryLength)
         {
             m_history.pop_front();
+        }
+    }
+
+    void PointerController::NoteFrameInterval(const PointerSample& sample)
+    {
+        if (m_history.empty() || !sample.handPresent || !m_history.back().handPresent)
+        {
+            return;
+        }
+        const float seconds = std::chrono::duration<float>(sample.capturedAt - m_history.back().capturedAt).count();
+        if (seconds > 0.0f)
+        {
+            m_frameSeconds += (std::clamp(seconds, kShortestFrame, kLongestFrame) - m_frameSeconds) * kFrameAveraging;
         }
     }
 
