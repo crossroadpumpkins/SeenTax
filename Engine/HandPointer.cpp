@@ -17,7 +17,7 @@ namespace seentax
 
     PointerSettings PointerSettingsFor(const Settings& settings, Point2 center)
     {
-        return { ActiveAreaFor(center, settings.speedPercent), FingersUsed(settings.poses), UsesFist(settings.poses) };
+        return { ActiveAreaFor(center), FingersUsed(settings.poses), UsesFist(settings.poses) };
     }
 
     bool MakesFrame(const TrackedFrame& tracked)

@@ -11,6 +11,7 @@
 #include "GestureLog.h"
 #include "HandTracker.h"
 #include "ImagePreprocessing.h"
+#include "MovementPrecision.h"
 #include "OneEuroFilter.h"
 #include "Pinch.h"
 #include "PointerController.h"

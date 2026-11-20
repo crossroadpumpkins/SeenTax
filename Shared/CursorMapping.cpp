@@ -3,15 +3,13 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
-#include <cmath>
 
 namespace seentax
 {
-    ActiveArea ActiveAreaFor(Point2 center, int speedPercent)
+    ActiveArea ActiveAreaFor(Point2 center)
     {
         const float defaultSize = kDefaultActiveArea.right - kDefaultActiveArea.left;
-        const float size = std::min(defaultSize * 100.0f / static_cast<float>(std::max(speedPercent, 1)), 1.0f);
+        const float size = std::min(defaultSize * 100.0f / static_cast<float>(kPointerSpeedPercent), 1.0f);
         const float half = size / 2.0f;
         const float x = std::clamp(center.x, half, 1.0f - half);
         const float y = std::clamp(center.y, half, 1.0f - half);
@@ -49,30 +47,5 @@ namespace seentax
         const float shiftX = (area.right - area.left) * (screenFraction.x - 0.5f);
         const float shiftY = (area.bottom - area.top) * (screenFraction.y - 0.5f);
         return { mirror ? pictureFraction.x + shiftX : pictureFraction.x - shiftX, pictureFraction.y - shiftY };
-    }
-
-    Point2 PrecisionPointer::Update(Point2 target, Time time)
-    {
-        if (m_last)
-        {
-            const Point2 delta{ target.x - m_last->target.x, target.y - m_last->target.y };
-            const float distance = std::hypot(delta.x, delta.y);
-            const float seconds = std::chrono::duration<float>(time - m_last->time).count();
-            const float speed = seconds > 0.0f ? distance / seconds : 0.0f;
-            if (speed < kPreciseBelow)
-            {
-                const float heldBack = 1.0f - speed / kPreciseBelow;
-                m_offset = { m_offset.x - heldBack * delta.x, m_offset.y - heldBack * delta.y };
-            }
-            else
-            {
-                const float kept = std::exp(-distance / kCatchUpDistance);
-                m_offset = { m_offset.x * kept, m_offset.y * kept };
-            }
-        }
-        m_last = Step{ target, time };
-        const Point2 pointer{ std::clamp(target.x + m_offset.x, 0.0f, 1.0f), std::clamp(target.y + m_offset.y, 0.0f, 1.0f) };
-        m_offset = { pointer.x - target.x, pointer.y - target.y };
-        return pointer;
     }
 }

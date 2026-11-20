@@ -40,13 +40,9 @@ namespace seentax
 
     inline constexpr PoseBindings kDefaultPoses{ Pose::IndexTap, Pose::MiddleTap, Pose::Off, Pose::IndexHold, Pose::Fist, Pose::MiddleHold };
 
-    inline constexpr int kMinSpeedPercent = 50;
-    inline constexpr int kMaxSpeedPercent = 200;
-
     struct Settings
     {
         bool trackingOn = true;
-        int speedPercent = 100;
         PoseBindings poses = kDefaultPoses;
         std::wstring cameraId;
         Point2 center{ 0.5f, 0.5f };
@@ -141,7 +137,6 @@ namespace seentax
 
     inline Settings Normalized(Settings settings)
     {
-        settings.speedPercent = std::clamp(settings.speedPercent, kMinSpeedPercent, kMaxSpeedPercent);
         settings.center = { std::clamp(settings.center.x, 0.0f, 1.0f), std::clamp(settings.center.y, 0.0f, 1.0f) };
         settings.poses[static_cast<std::size_t>(PointerAction::CloseWindow)] = Pose::Fist;
         std::array<bool, kPoseCount> taken{};

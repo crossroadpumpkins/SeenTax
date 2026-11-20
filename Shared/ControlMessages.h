@@ -77,19 +77,17 @@ namespace seentax
     {
         std::uint64_t seq = 0;
         std::optional<bool> trackingOn;
-        std::optional<int> speedPercent;
         std::optional<PoseBindings> poses;
         std::optional<std::wstring> cameraId;
         std::optional<InferenceDevice> inferenceDevice;
         bool recalibrate = false;
 
-        bool ChangesSettings() const { return trackingOn || speedPercent || poses || cameraId || inferenceDevice; }
+        bool ChangesSettings() const { return trackingOn || poses || cameraId || inferenceDevice; }
     };
 
     inline void Apply(const EngineRequest& request, Settings& settings)
     {
         settings.trackingOn = request.trackingOn.value_or(settings.trackingOn);
-        settings.speedPercent = request.speedPercent.value_or(settings.speedPercent);
         settings.poses = request.poses.value_or(settings.poses);
         settings.cameraId = request.cameraId.value_or(settings.cameraId);
         settings.inferenceDevice = request.inferenceDevice.value_or(settings.inferenceDevice);
@@ -233,7 +231,6 @@ namespace seentax
         inline EngineRequest AllFieldsOf(const Settings& settings)
         {
             return { .trackingOn = settings.trackingOn,
-                     .speedPercent = settings.speedPercent,
                      .poses = settings.poses,
                      .cameraId = settings.cameraId,
                      .inferenceDevice = settings.inferenceDevice };
@@ -244,10 +241,6 @@ namespace seentax
             if (fields.trackingOn)
             {
                 SetBoolean(object, L"trackingOn", *fields.trackingOn);
-            }
-            if (fields.speedPercent)
-            {
-                SetNumber(object, L"speed", *fields.speedPercent);
             }
             if (fields.poses)
             {
@@ -266,10 +259,6 @@ namespace seentax
         inline void ReadSettingFields(const JsonObject& object, EngineRequest& fields)
         {
             fields.trackingOn = BooleanAt(object, L"trackingOn");
-            if (const auto speed = NumberAt(object, L"speed"))
-            {
-                fields.speedPercent = ClampedInt(*speed, kMinSpeedPercent, kMaxSpeedPercent);
-            }
             fields.poses = PosesAt(object, L"poses");
             fields.cameraId = StringAt(object, L"camera");
             fields.inferenceDevice = NamedAt<InferenceDevice>(object, L"inferenceDevice", kInferenceDeviceNames);

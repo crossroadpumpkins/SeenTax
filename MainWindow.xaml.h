@@ -50,8 +50,6 @@ namespace winrt::SeenTax::implementation
         std::array<PoseBox, 5> PoseBoxes();
         seentax::PoseBindings ChosenPoses();
         void OnPoseChanged(seentax::PointerAction action);
-        void OnSpeedChanged(IInspectable const& sender, winrt::Microsoft::UI::Xaml::Controls::Primitives::RangeBaseValueChangedEventArgs const& args);
-        void SendSpeed();
         void OnCameraClicked(IInspectable const& sender, RoutedEventArgs const& args);
 
         double m_toolbarWidth = 0;
@@ -59,7 +57,6 @@ namespace winrt::SeenTax::implementation
         std::optional<seentax::EngineState> m_state;
         std::uint64_t m_sentSeq = 0;
         bool m_applying = false;
-        winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer m_speedTimer{ nullptr };
         std::vector<std::wstring> m_cameraIds;
     };
 }

@@ -153,14 +153,9 @@ namespace seentax
                 {
                     m_handCenter.reset();
                 }
-                const bool speedChanged = m_last.handFound && m_speedUsed && *m_speedUsed != settings.speedPercent;
-                if (m_last.newHand || speedChanged || m_backInRange)
+                if (m_last.newHand || m_backInRange)
                 {
-                    KeepPointerInPlace(frame, settings, m_last.newHand ? "new hand" : speedChanged ? "pointer speed changed" : "good distance again");
-                }
-                if (m_last.handFound)
-                {
-                    m_speedUsed = settings.speedPercent;
+                    KeepPointerInPlace(frame, settings, m_last.newHand ? "new hand" : "good distance again");
                 }
                 return m_handCenter.value_or(settings.center);
             }
@@ -174,7 +169,7 @@ namespace seentax
                 }
                 const auto anchor = PointerAnchor(m_last.landmarks);
                 const Point2 inPicture{ anchor.x / static_cast<float>(frame.width), anchor.y / static_cast<float>(frame.height) };
-                m_handCenter = AreaCenterFor(inPicture, *cursor, ActiveAreaFor(settings.center, settings.speedPercent), true);
+                m_handCenter = AreaCenterFor(inPicture, *cursor, ActiveAreaFor(settings.center), true);
                 m_handCenterFrom = settings.center;
                 Log("         {}: the pointer continues from ({:.2f}, {:.2f})", why, cursor->x, cursor->y);
             }
@@ -317,7 +312,6 @@ namespace seentax
             TrackedFrame m_last;
             std::optional<Point2> m_handCenter;
             Point2 m_handCenterFrom;
-            std::optional<int> m_speedUsed;
             bool m_wrongDistance = false;
             bool m_backInRange = false;
             std::optional<float> m_handSquare;

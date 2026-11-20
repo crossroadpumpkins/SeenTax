@@ -162,6 +162,7 @@
     <ClInclude Include="HandRegion.h" />
     <ClInclude Include="ImagePreprocessing.h" />
     <ClInclude Include="LatestValue.h" />
+    <ClInclude Include="MovementPrecision.h" />
     <ClInclude Include="OneEuroFilter.h" />
     <ClInclude Include="PalmDetection.h" />
     <ClInclude Include="Pinch.h" />
@@ -186,6 +187,7 @@
     <ClCompile Include="HandLandmarks.cpp" />
     <ClCompile Include="HandRegion.cpp" />
     <ClCompile Include="ImagePreprocessing.cpp" />
+    <ClCompile Include="MovementPrecision.cpp" />
     <ClCompile Include="OneEuroFilter.cpp" />
     <ClCompile Include="PalmDetection.cpp" />
     <ClCompile Include="Pinch.cpp" />

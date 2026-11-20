@@ -81,9 +81,8 @@ namespace seentax
 
         std::string DescribeSettings(const Settings& settings)
         {
-            return std::format("Settings: hand tracking {}, pointer speed {}%, {}, {}, inference device {}", settings.trackingOn ? "on" : "off",
-                               settings.speedPercent, DescribePoses(settings.poses), DescribeCamera(settings.cameraId),
-                               NameOf(settings.inferenceDevice, kInferenceDeviceNames));
+            return std::format("Settings: hand tracking {}, {}, {}, inference device {}", settings.trackingOn ? "on" : "off",
+                               DescribePoses(settings.poses), DescribeCamera(settings.cameraId), NameOf(settings.inferenceDevice, kInferenceDeviceNames));
         }
 
         void LogChanges(const Settings& before, const Settings& after)
@@ -91,10 +90,6 @@ namespace seentax
             if (before.trackingOn != after.trackingOn)
             {
                 Log("Hand tracking {}", after.trackingOn ? "on" : "off");
-            }
-            if (before.speedPercent != after.speedPercent)
-            {
-                Log("Pointer speed {}%", after.speedPercent);
             }
             if (before.poses != after.poses)
             {

@@ -6,7 +6,6 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -38,10 +37,9 @@ namespace
     using seentax::Pose;
 
     // In DIPs (1/96 inch). The height matches the tall title bar (the first row in MainWindow.xaml).
-    constexpr double kEstimatedToolbarWidth = 390;
+    constexpr double kEstimatedToolbarWidth = 214;
     constexpr double kToolbarHeight = 48;
     constexpr double kScreenMargin = 8;
-    constexpr std::chrono::milliseconds kSpeedSettleTime{ 300 };
 
     constexpr std::array kAllPoses{
         Pose::Off, Pose::IndexTap, Pose::IndexDoubleTap, Pose::IndexHold, Pose::MiddleTap, Pose::MiddleDoubleTap, Pose::MiddleHold, Pose::Fist,
@@ -276,16 +274,6 @@ namespace winrt::SeenTax::implementation
                 Send({ .trackingOn = TrackingSwitch().IsOn() });
             }
         });
-        m_speedTimer = DispatcherQueue().CreateTimer();
-        m_speedTimer.Interval(kSpeedSettleTime);
-        m_speedTimer.IsRepeating(false);
-        m_speedTimer.Tick([weak = get_weak()](Microsoft::UI::Dispatching::DispatcherQueueTimer const&, IInspectable const&) {
-            if (const auto self = weak.get())
-            {
-                self->SendSpeed();
-            }
-        });
-        SpeedSlider().ValueChanged({ this, &MainWindow::OnSpeedChanged });
         for (const auto& entry : PoseBoxes())
         {
             entry.box.SelectionChanged([this, action = entry.action](IInspectable const&, SelectionChangedEventArgs const&) { OnPoseChanged(action); });
@@ -347,7 +335,6 @@ namespace winrt::SeenTax::implementation
         {
             m_state.reset();
             m_sentSeq = 0;
-            m_speedTimer.Stop();
             ShowConnected(false);
             return;
         }
@@ -370,8 +357,7 @@ namespace winrt::SeenTax::implementation
         EngineControls().Opacity(connected ? 1.0 : 0.0);
         EngineControls().IsHitTestVisible(connected);
         EngineMissingText().Visibility(connected ? Visibility::Collapsed : Visibility::Visible);
-        for (const Control& control : { Control(TrackingSwitch()), Control(SpeedSlider()), Control(CameraButton()), Control(CameraChoice()),
-                                        Control(DeviceChoice()) })
+        for (const Control& control : { Control(TrackingSwitch()), Control(CameraButton()), Control(CameraChoice()), Control(DeviceChoice()) })
         {
             control.IsEnabled(connected);
         }
@@ -397,10 +383,6 @@ namespace winrt::SeenTax::implementation
         const Applying applying(m_applying);
         const auto& settings = state.settings;
         TrackingSwitch().IsOn(settings.trackingOn);
-        if (!m_speedTimer.IsRunning())
-        {
-            SpeedSlider().Value(settings.speedPercent);
-        }
         DeviceChoice().SelectedIndex(static_cast<int32_t>(settings.inferenceDevice));
         for (const auto& entry : PoseBoxes())
         {
@@ -518,21 +500,6 @@ namespace winrt::SeenTax::implementation
             }
         }
         Send({ .poses = poses });
-    }
-
-    void MainWindow::OnSpeedChanged(IInspectable const&, Primitives::RangeBaseValueChangedEventArgs const& args)
-    {
-        SpeedText().Text(hstring(std::format(L"{:.0f}%", args.NewValue())));
-        if (!m_applying)
-        {
-            m_speedTimer.Stop();
-            m_speedTimer.Start();
-        }
-    }
-
-    void MainWindow::SendSpeed()
-    {
-        Send({ .speedPercent = static_cast<int>(std::lround(SpeedSlider().Value())) });
     }
 
     void MainWindow::OnCameraClicked(IInspectable const&, RoutedEventArgs const&)
