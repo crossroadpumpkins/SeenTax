@@ -130,12 +130,14 @@ namespace seentax
 
             void MeasureHandSquare(const CameraFrame& frame)
             {
-                if (!m_last.handFound || !m_last.handRegion)
+                if (!m_last.handFound)
                 {
                     m_handSquare.reset();
                     return;
                 }
-                const float square = m_last.handRegion->size / static_cast<float>(frame.height);
+                // The hand's own square, not the one the model looked at: LookAgain enlarges that one, and a
+                // recovered hand would otherwise start out "too close".
+                const float square = HandRegionFromLandmarks(m_last.landmarks).size / static_cast<float>(frame.height);
                 const float seconds = std::max(std::chrono::duration<float>(frame.capturedAt - m_handSquareAt).count(), 0.0f);
                 m_handSquare = m_handSquare ? *m_handSquare + (square - *m_handSquare) * (1.0f - std::exp(-seconds / kDistanceSmoothingSeconds)) : square;
                 m_handSquareAt = frame.capturedAt;
