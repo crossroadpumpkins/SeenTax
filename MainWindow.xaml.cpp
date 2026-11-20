@@ -33,8 +33,10 @@ namespace
 {
     using seentax::CalibrationStatus;
     using seentax::CameraStatus;
+    using seentax::Change;
     using seentax::PointerAction;
     using seentax::Pose;
+    using seentax::Settings;
 
     // In DIPs (1/96 inch). The height matches the tall title bar (the first row in MainWindow.xaml).
     constexpr double kEstimatedToolbarWidth = 214;
@@ -271,7 +273,7 @@ namespace winrt::SeenTax::implementation
         TrackingSwitch().Toggled([this](IInspectable const&, RoutedEventArgs const&) {
             if (!m_applying)
             {
-                Send({ .trackingOn = TrackingSwitch().IsOn() });
+                Send(Change<&Settings::trackingOn>(TrackingSwitch().IsOn()));
             }
         });
         for (const auto& entry : PoseBoxes())
@@ -282,14 +284,14 @@ namespace winrt::SeenTax::implementation
             const auto index = CameraChoice().SelectedIndex();
             if (!m_applying && index >= 0 && static_cast<std::size_t>(index) < m_cameraIds.size())
             {
-                Send({ .cameraId = m_cameraIds[static_cast<std::size_t>(index)] });
+                Send(Change<&Settings::cameraId>(m_cameraIds[static_cast<std::size_t>(index)]));
             }
         });
         DeviceChoice().SelectionChanged([this](IInspectable const&, SelectionChangedEventArgs const&) {
             const auto index = DeviceChoice().SelectedIndex();
             if (!m_applying && index >= 0)
             {
-                Send({ .inferenceDevice = static_cast<seentax::InferenceDevice>(index) });
+                Send(Change<&Settings::inferenceDevice>(static_cast<seentax::InferenceDevice>(index)));
             }
         });
         RecalibrateButton().Click([this](IInspectable const&, RoutedEventArgs const&) { Send({ .recalibrate = true }); });
@@ -499,7 +501,7 @@ namespace winrt::SeenTax::implementation
                 }
             }
         }
-        Send({ .poses = poses });
+        Send(Change<&Settings::poses>(poses));
     }
 
     void MainWindow::OnCameraClicked(IInspectable const&, RoutedEventArgs const&)

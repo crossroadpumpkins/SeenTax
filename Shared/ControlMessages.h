@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -72,25 +73,42 @@ namespace seentax
         std::wstring inferenceText;
     };
 
-    // Control Panel -> Engine: only the fields that are set change.
+    // Control Panel -> Engine: changes only the settings marked in `changed`. Build one with Change<&Settings::x>(value).
     struct EngineRequest
     {
         std::uint64_t seq = 0;
-        std::optional<bool> trackingOn;
-        std::optional<PoseBindings> poses;
-        std::optional<std::wstring> cameraId;
-        std::optional<InferenceDevice> inferenceDevice;
+        Settings values;                                // the new value of each changed setting; the rest is unused
+        std::array<bool, kSettingFieldCount> changed{}; // by place in kSettingFields
         bool recalibrate = false;
 
-        bool ChangesSettings() const { return trackingOn || poses || cameraId || inferenceDevice; }
+        template <auto Member>
+        EngineRequest& Set(const typename SettingField<Member>::Type& value)
+        {
+            static_assert(kSettingIndex<Member> < kSettingFieldCount, "add the setting to kSettingFields in Settings.h");
+            values.*Member = value;
+            changed[kSettingIndex<Member>] = true;
+            return *this;
+        }
+
+        bool ChangesSettings() const { return std::ranges::any_of(changed, [](bool isChanged) { return isChanged; }); }
     };
+
+    // A request that changes one setting, for example Change<&Settings::trackingOn>(false).
+    template <auto Member>
+    EngineRequest Change(const typename SettingField<Member>::Type& value)
+    {
+        return EngineRequest{}.Set<Member>(value);
+    }
 
     inline void Apply(const EngineRequest& request, Settings& settings)
     {
-        settings.trackingOn = request.trackingOn.value_or(settings.trackingOn);
-        settings.poses = request.poses.value_or(settings.poses);
-        settings.cameraId = request.cameraId.value_or(settings.cameraId);
-        settings.inferenceDevice = request.inferenceDevice.value_or(settings.inferenceDevice);
+        std::size_t index = 0;
+        ForEachSettingField([&](const auto& field) {
+            if (request.changed[index++])
+            {
+                settings.*field.kMember = request.values.*field.kMember;
+            }
+        });
     }
 
     namespace detail
@@ -228,63 +246,124 @@ namespace seentax
             return Point2{ static_cast<float>(std::clamp(*x, 0.0, 1.0)), static_cast<float>(std::clamp(*y, 0.0, 1.0)) };
         }
 
-        inline EngineRequest AllFieldsOf(const Settings& settings)
+        inline JsonObject PointToJson(Point2 point)
         {
-            return { .trackingOn = settings.trackingOn,
-                     .poses = settings.poses,
-                     .cameraId = settings.cameraId,
-                     .inferenceDevice = settings.inferenceDevice };
+            JsonObject object;
+            SetNumber(object, L"x", point.x);
+            SetNumber(object, L"y", point.y);
+            return object;
         }
 
-        inline void WriteSettingFields(JsonObject& object, const EngineRequest& fields)
+        template <typename>
+        inline constexpr bool kNoJsonForm = false;
+
+        // How each type a setting can have looks in JSON. A setting of a new type needs a case here and in ReadValue.
+        template <typename T>
+        void WriteValue(JsonObject& object, std::wstring_view key, const T& value)
         {
-            if (fields.trackingOn)
+            if constexpr (std::is_same_v<T, bool>)
             {
-                SetBoolean(object, L"trackingOn", *fields.trackingOn);
+                SetBoolean(object, key, value);
             }
-            if (fields.poses)
+            else if constexpr (std::is_same_v<T, std::wstring>)
             {
-                object.SetNamedValue(L"poses", PosesToJson(*fields.poses));
+                SetString(object, key, value);
             }
-            if (fields.cameraId)
+            else if constexpr (std::is_enum_v<T>)
             {
-                SetString(object, L"camera", *fields.cameraId);
+                SetName(object, key, value, EnumNames<T>::kNames);
             }
-            if (fields.inferenceDevice)
+            else if constexpr (std::is_same_v<T, PoseBindings>)
             {
-                SetName(object, L"inferenceDevice", *fields.inferenceDevice, kInferenceDeviceNames);
+                object.SetNamedValue(winrt::hstring(key), PosesToJson(value));
+            }
+            else if constexpr (std::is_same_v<T, Point2>)
+            {
+                object.SetNamedValue(winrt::hstring(key), PointToJson(value));
+            }
+            else
+            {
+                static_assert(kNoJsonForm<T>, "give this setting type a JSON form in WriteValue and ReadValue");
             }
         }
 
-        inline void ReadSettingFields(const JsonObject& object, EngineRequest& fields)
+        // Nullopt if the key is missing or holds something else.
+        template <typename T>
+        std::optional<T> ReadValue(const JsonObject& object, std::wstring_view key)
         {
-            fields.trackingOn = BooleanAt(object, L"trackingOn");
-            fields.poses = PosesAt(object, L"poses");
-            fields.cameraId = StringAt(object, L"camera");
-            fields.inferenceDevice = NamedAt<InferenceDevice>(object, L"inferenceDevice", kInferenceDeviceNames);
+            if constexpr (std::is_same_v<T, bool>)
+            {
+                return BooleanAt(object, key);
+            }
+            else if constexpr (std::is_same_v<T, std::wstring>)
+            {
+                return StringAt(object, key);
+            }
+            else if constexpr (std::is_enum_v<T>)
+            {
+                return NamedAt<T>(object, key, EnumNames<T>::kNames);
+            }
+            else if constexpr (std::is_same_v<T, PoseBindings>)
+            {
+                return PosesAt(object, key);
+            }
+            else if constexpr (std::is_same_v<T, Point2>)
+            {
+                return PointAt(object, key);
+            }
+            else
+            {
+                static_assert(kNoJsonForm<T>, "give this setting type a JSON form in WriteValue and ReadValue");
+            }
+        }
+
+        // Writes the settings that wanted(index) picks, by their place in kSettingFields.
+        template <typename Wanted>
+        void WriteSettingFields(JsonObject& object, const Settings& values, Wanted wanted)
+        {
+            std::size_t index = 0;
+            ForEachSettingField([&](const auto& field) {
+                if (wanted(index++))
+                {
+                    WriteValue(object, field.key, values.*field.kMember);
+                }
+            });
+        }
+
+        // Reads the settings `object` has into `values` and returns which ones it had. A request from the
+        // Control Panel can't change the settings that only the Engine changes.
+        inline std::array<bool, kSettingFieldCount> ReadSettingFields(const JsonObject& object, Settings& values, bool isRequest)
+        {
+            std::array<bool, kSettingFieldCount> found{};
+            std::size_t index = 0;
+            ForEachSettingField([&](const auto& field) {
+                const std::size_t at = index++;
+                if (isRequest && !field.fromControlPanel)
+                {
+                    return;
+                }
+                using Type = typename std::remove_cvref_t<decltype(field)>::Type;
+                if (auto value = ReadValue<Type>(object, field.key))
+                {
+                    values.*field.kMember = std::move(*value);
+                    found[at] = true;
+                }
+            });
+            return found;
         }
 
         inline JsonObject SettingsToJson(const Settings& settings)
         {
             JsonObject object;
-            WriteSettingFields(object, AllFieldsOf(settings));
-            JsonObject center;
-            SetNumber(center, L"x", settings.center.x);
-            SetNumber(center, L"y", settings.center.y);
-            object.SetNamedValue(L"center", center);
+            WriteSettingFields(object, settings, [](std::size_t) { return true; });
             return object;
         }
 
+        // Missing or broken values keep their defaults.
         inline Settings SettingsFromJson(const JsonObject& object)
         {
-            EngineRequest fields;
-            ReadSettingFields(object, fields);
             Settings settings;
-            Apply(fields, settings);
-            if (const auto center = PointAt(object, L"center"))
-            {
-                settings.center = *center;
-            }
+            ReadSettingFields(object, settings, false);
             return Normalized(settings);
         }
     }
@@ -369,7 +448,7 @@ namespace seentax
         using namespace detail;
         JsonObject object;
         SetNumber(object, L"seq", static_cast<double>(request.seq));
-        WriteSettingFields(object, request);
+        WriteSettingFields(object, request.values, [&request](std::size_t index) { return request.changed[index]; });
         if (request.recalibrate)
         {
             SetBoolean(object, L"recalibrate", true);
@@ -387,7 +466,7 @@ namespace seentax
         }
         EngineRequest request;
         request.seq = SequenceAt(*object);
-        ReadSettingFields(*object, request);
+        request.changed = ReadSettingFields(*object, request.values, true);
         request.recalibrate = BooleanAt(*object, L"recalibrate").value_or(false);
         return request;
     }

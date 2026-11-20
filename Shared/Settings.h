@@ -7,6 +7,8 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
+#include <type_traits>
 
 #include "HandLandmarks.h"
 #include "ImagePreprocessing.h"
@@ -73,6 +75,76 @@ namespace seentax
         const auto found = std::ranges::find(names, name);
         return found == names.end() ? std::nullopt : std::optional(static_cast<Enum>(found - names.begin()));
     }
+
+    // The names an enum setting is saved as. Each enum used in Settings needs one of these.
+    template <typename Enum>
+    struct EnumNames;
+
+    template <>
+    struct EnumNames<InferenceDevice>
+    {
+        static constexpr const auto& kNames = kInferenceDeviceNames;
+    };
+
+    template <typename>
+    struct MemberTraits;
+
+    template <typename Class, typename Value>
+    struct MemberTraits<Value Class::*>
+    {
+        using Type = Value;
+    };
+
+    // One setting: its field in Settings and its key in settings.json and in the pipe messages.
+    template <auto Member>
+    struct SettingField
+    {
+        using Type = typename MemberTraits<decltype(Member)>::Type;
+        static constexpr auto kMember = Member;
+
+        std::wstring_view key;
+        bool fromControlPanel = true; // false: only the Engine changes it, and requests can't
+    };
+
+    // Every setting, listed once. Saving, loading, the Engine's state and the Control Panel's requests all
+    // loop over this list (ControlMessages.h), so a new setting needs a field in Settings, a line here and the
+    // code that uses it. A field missing here is never saved or sent. The order is the order in the JSON.
+    inline constexpr std::tuple kSettingFields{
+        SettingField<&Settings::trackingOn>{ L"trackingOn" },
+        SettingField<&Settings::poses>{ L"poses" },
+        SettingField<&Settings::cameraId>{ L"camera" },
+        SettingField<&Settings::inferenceDevice>{ L"inferenceDevice" },
+        SettingField<&Settings::center>{ L"center", false }, // Recenter moves it inside the Engine
+    };
+
+    inline constexpr std::size_t kSettingFieldCount = std::tuple_size_v<decltype(kSettingFields)>;
+
+    // Calls visit(field) for each entry of kSettingFields, in order. A tuple rather than an array because
+    // each entry has its own type, which carries the field's C++ type.
+    template <typename Visit>
+    constexpr void ForEachSettingField(Visit&& visit)
+    {
+        std::apply([&visit](const auto&... fields) { (visit(fields), ...); }, kSettingFields);
+    }
+
+    // The place of a field in kSettingFields, or kSettingFieldCount if it isn't listed.
+    template <auto Member>
+    constexpr std::size_t SettingIndex()
+    {
+        std::size_t index = kSettingFieldCount;
+        std::size_t at = 0;
+        ForEachSettingField([&](const auto& field) {
+            if constexpr (std::is_same_v<std::remove_cvref_t<decltype(field)>, SettingField<Member>>)
+            {
+                index = at;
+            }
+            ++at;
+        });
+        return index;
+    }
+
+    template <auto Member>
+    inline constexpr std::size_t kSettingIndex = SettingIndex<Member>();
 
     constexpr Trigger TriggerOf(Pose pose)
     {
