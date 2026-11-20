@@ -406,7 +406,9 @@ namespace seentax
             return;
         }
         m_partlyOpenSince.reset();
-        m_grip += (m_pinchValue - m_grip) * Blend(seconds, kGripFollowing);
+        // A tighter grip counts at once, so a young pinch is measured from how tight it got, not from where it
+        // crossed kPressBelow; a looser one only over kGripFollowing, so fingers relaxing slowly keep a hold.
+        m_grip = m_pinchValue < m_grip ? m_pinchValue : m_grip + (m_pinchValue - m_grip) * Blend(seconds, kGripFollowing);
     }
 
     bool PointerController::StillPinched() const
