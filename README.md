@@ -2,8 +2,6 @@
 
 SeenTax is a touch-free pointer for Windows. It uses a standard webcam to track one hand in real time and translates its position and gestures into mouse input: the hand moves the cursor, and a pinch between the thumb and a finger clicks. No additional hardware is required.
 
-All processing takes place on the device. No camera data is stored or transmitted.
-
 ---
 
 ## Gestures
