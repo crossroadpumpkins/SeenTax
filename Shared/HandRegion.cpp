@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <limits>
 
 namespace seentax
@@ -50,6 +51,19 @@ namespace seentax
         {
             return { (a.x + b.x) / 2.0f, (a.y + b.y) / 2.0f };
         }
+    }
+
+    void HandDistanceMeter::Update(std::optional<float> squareInPictureHeights, Time at)
+    {
+        if (!squareInPictureHeights)
+        {
+            m_square.reset();
+            return;
+        }
+        const float seconds = std::max(std::chrono::duration<float>(at - m_at).count(), 0.0f);
+        const float follow = 1.0f - std::exp(-seconds / std::chrono::duration<float>(kSmoothing).count());
+        m_square = m_square ? *m_square + (*squareInPictureHeights - *m_square) * follow : *squareInPictureHeights;
+        m_at = at;
     }
 
     SquareRegion HandRegionFromPalm(const PalmDetection& palm)

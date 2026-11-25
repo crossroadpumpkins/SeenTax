@@ -4,7 +4,7 @@
 #include <utility>
 
 #include "FrameGesture.h"
-#include "HandLandmarkModel.h"
+#include "Kernel/HandLandmarkModel.h"
 
 namespace seentax
 {

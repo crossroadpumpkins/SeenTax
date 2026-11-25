@@ -1,15 +1,14 @@
 #pragma once
 
-#include <optional>
 #include <string>
 
-#include "CursorDriver.h"
-#include "HandPointer.h"
-#include "HandTracker.h"
+#include "Kernel/HandTracker.h"
 #include "Timing.h"
 
 namespace seentax
 {
+    class GesturePipeline;
+
     inline constexpr float kDarkPicture = 0.15f;
 
     struct TrackingInterval
@@ -24,12 +23,10 @@ namespace seentax
         float brightness = 0.0f;
     };
 
-    std::string HandStatus(const TrackingInterval& interval, const TrackedFrame& last, const HandPointer& pointer, bool calibrating, float handSquare);
+    // What the kernel knows about the hand, then the gesture values the pipeline adds.
+    std::string HandStatus(const TrackingInterval& interval, const TrackedFrame& last, const GesturePipeline& gestures, bool calibrating, float handSquare);
 
-    std::string JitterStatus(const std::optional<HandPointer::Jitter>& jitter);
-
-    std::string CursorStatus(bool dryRun, const CursorDriver::Activity& activity, double seconds);
-
-    void LogStatus(Clock::time_point started, const TrackingInterval& interval, int droppedFrames, const std::string& hand, const std::string& jitter,
-                   const std::string& cursor);
+    // `gestureReport` is the pipeline's TakeReport.
+    void LogStatus(Clock::time_point started, const TrackingInterval& interval, int droppedFrames, const std::string& hand,
+                   const std::string& gestureReport);
 }

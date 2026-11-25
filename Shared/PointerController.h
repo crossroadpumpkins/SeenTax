@@ -11,6 +11,7 @@
 #include "CursorMapping.h"
 #include "FrameGesture.h"
 #include "ImagePreprocessing.h"
+#include "InputCommand.h"
 #include "Pinch.h"
 
 namespace seentax
@@ -55,23 +56,6 @@ namespace seentax
         bool framed = false;
         float handHeight = 0.0f;
         float activeAreaSize = kDefaultActiveArea.right - kDefaultActiveArea.left;
-    };
-
-    enum class ButtonAction
-    {
-        None,
-        LeftClick,
-        RightClick,
-        DoubleClick,
-        LeftDown,
-        LeftUp,
-    };
-
-    enum class SystemAction
-    {
-        None,
-        CloseWindow,
-        Screenshot,
     };
 
     // What became of a pinch, for the log and the preview.
@@ -172,6 +156,9 @@ namespace seentax
         GestureEvent event = GestureEvent::None;
         SystemAction system = SystemAction::None;
         int wheelNotches = 0;
+
+        // The part the kernel's CommandExecutor carries out; `event` is only for the log and the preview.
+        InputCommand Input() const { return { moveTo, button, wheelNotches, system }; }
     };
 
     // Moves the cursor once per display refresh and turns pinches and the fist into the actions bound to them.

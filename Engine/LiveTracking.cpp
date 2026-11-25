@@ -13,7 +13,6 @@
 
 #include <winrt/base.h>
 
-#include "CameraSwitcher.h"
 #include "ControlMessages.h"
 #include "ControlServer.h"
 #include "Gestures/PointerGestures.h"
@@ -103,10 +102,10 @@ namespace seentax
             }
         }
 
-        void LogSetup(const LiveOptions& options, const std::optional<ScopedHotkey>& hotkey, const CursorDriver& cursor, const Settings& settings)
+        void LogSetup(const LiveOptions& options, const std::optional<ScopedHotkey>& hotkey, DesktopSize desktop, int refreshRateHz,
+                      const Settings& settings)
         {
-            Log("Desktop: {} x {}; the cursor moves {} times a second while a hand is in view.", cursor.Desktop().width, cursor.Desktop().height,
-                cursor.RefreshRateHz());
+            Log("Desktop: {} x {}; the cursor moves {} times a second while a hand is in view.", desktop.width, desktop.height, refreshRateHz);
             if (!options.moveCursor)
             {
                 Log("Cursor: dry run (--no-cursor). Everything runs except moving, clicking and scrolling the real mouse and closing windows.");
@@ -125,7 +124,7 @@ namespace seentax
         struct EngineParts
         {
             SettingsStore& settings;
-            CursorDriver& cursor;
+            GesturePipeline& gestures;
             CameraSwitcher& camera;
             TrayIcon& tray;
             ControlServer& controlPanel;
@@ -137,9 +136,8 @@ namespace seentax
             LogChanges(applied, *settings);
             if (applied.trackingOn && !settings->trackingOn)
             {
-                parts.cursor.Publish({ .capturedAt = Clock::now() });
+                parts.gestures.LetGo(Clock::now()); // now, not when the tracking thread next wakes up
             }
-            parts.cursor.SetGestures(MapGestures(settings->poses));
             if (applied.trackingOn != settings->trackingOn || applied.cameraId != settings->cameraId)
             {
                 parts.camera.Want(settings->trackingOn, settings->cameraId);
@@ -211,14 +209,16 @@ namespace seentax
         HandTracker tracker(models);
         SharedState shared;
 
-        CursorDriver cursor(!options.moveCursor, [] { PostToEngine(kScreenshotTakenMessage); });
-        cursor.SetGestures(MapGestures(applied.poses));
+        // The kernel carries out input; the gesture pipeline decides it. Swapping the gestures means
+        // constructing another GesturePipeline here: nothing else in the Engine names PointerGestures.
+        CommandExecutor executor(!options.moveCursor, [] { PostToEngine(kScreenshotTakenMessage); });
+        PointerGestures gestures(executor);
         std::optional<ScopedHotkey> hotkey;
         if (options.moveCursor)
         {
             hotkey.emplace(messages.Handle(), kToggleHotkeyId, kToggleHotkeyModifiers, kToggleHotkeyKey);
         }
-        LogSetup(options, hotkey, cursor, applied);
+        LogSetup(options, hotkey, executor.Desktop(), gestures.RefreshRateHz(), applied);
 
         const auto toggleTracking = [&settings] { settings.Change([](Settings& changed) { changed.trackingOn = !changed.trackingOn; }); };
         TrayIcon tray(toggleTracking, RequestStop);
@@ -237,10 +237,10 @@ namespace seentax
             [&settings, &shared](const EngineRequest& request) { HandleRequest(request, settings, shared); }, [&camera] { camera.RefreshList(); });
         PreviewServer preview(std::move(previewPipe));
 
-        const EngineParts parts{ settings, cursor, camera, tray, controlPanel };
+        const EngineParts parts{ settings, gestures, camera, tray, controlPanel };
         CameraSwitcher::Status shownCamera;
         std::optional<std::string> trackingFailure;
-        const TrackingParts trackingParts{ shared, settings, models, tracker, cursor, preview, controlPanel, !options.moveCursor };
+        const TrackingParts trackingParts{ shared, settings, models, tracker, gestures, preview, controlPanel, !options.moveCursor };
         std::jthread tracking(TrackHand, std::cref(trackingParts), std::ref(trackingFailure));
 
         if (options.secondsToRun)
@@ -281,7 +281,7 @@ namespace seentax
         Log("Stopping");
         tracking.request_stop();
         tracking.join();
-        cursor.Publish({ .capturedAt = Clock::now() });
+        gestures.LetGo(Clock::now());
         if (trackingFailure)
         {
             throw std::runtime_error(*trackingFailure);

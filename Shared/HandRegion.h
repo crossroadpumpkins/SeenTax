@@ -1,6 +1,8 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string_view>
 
@@ -49,6 +51,31 @@ namespace seentax
         }
         return "";
     }
+
+    constexpr bool WrongDistance(HandDistance distance)
+    {
+        return distance == HandDistance::TooFar || distance == HandDistance::TooClose;
+    }
+
+    // The distance hint: the followed hand's square as a share of the picture height, smoothed over
+    // kSmoothing so a single odd frame doesn't flip it.
+    class HandDistanceMeter
+    {
+    public:
+        using Time = std::chrono::steady_clock::time_point;
+
+        static constexpr std::chrono::milliseconds kSmoothing{ 500 };
+
+        // Nullopt while no hand is followed: the next hand starts from its own size.
+        void Update(std::optional<float> squareInPictureHeights, Time at);
+
+        float Square() const { return m_square.value_or(0.0f); } // 0 without a hand
+        HandDistance Distance() const { return DistanceOf(Square()); }
+
+    private:
+        std::optional<float> m_square;
+        Time m_at{};
+    };
 
     // Where the landmark model looks: a square around the whole hand, turned so the hand is upright.
 

@@ -79,7 +79,7 @@
       <PreprocessorDefinitions>WIN32;_DEBUG;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)..\Shared;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)..\Shared;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
@@ -99,7 +99,7 @@
       <PreprocessorDefinitions>WIN32;NDEBUG;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)..\Shared;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)..\Shared;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
@@ -117,7 +117,7 @@
       <PreprocessorDefinitions>_DEBUG;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)..\Shared;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)..\Shared;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
@@ -137,7 +137,7 @@
       <PreprocessorDefinitions>NDEBUG;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)..\Shared;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)..\Shared;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
@@ -150,58 +150,65 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="Benchmark.cpp" />
-    <ClCompile Include="Camera.cpp" />
-    <ClCompile Include="CameraSwitcher.cpp" />
     <ClCompile Include="ControlServer.cpp" />
-    <ClCompile Include="Cursor.cpp" />
-    <ClCompile Include="CursorDriver.cpp" />
     <ClCompile Include="Engine.cpp" />
-    <ClCompile Include="GestureLog.cpp" />
-    <ClCompile Include="HandLandmarkModel.cpp" />
-    <ClCompile Include="HandModels.cpp" />
-    <ClCompile Include="HandPointer.cpp" />
-    <ClCompile Include="HandTracker.cpp" />
+    <ClCompile Include="Gestures\GestureLog.cpp" />
+    <ClCompile Include="Gestures\HandPointer.cpp" />
+    <ClCompile Include="Gestures\PointerDriver.cpp" />
+    <ClCompile Include="Gestures\PointerGestures.cpp" />
     <ClCompile Include="ImageFile.cpp" />
+    <ClCompile Include="Kernel\Camera.cpp" />
+    <ClCompile Include="Kernel\CameraSwitcher.cpp" />
+    <ClCompile Include="Kernel\CommandExecutor.cpp" />
+    <ClCompile Include="Kernel\Cursor.cpp" />
+    <ClCompile Include="Kernel\DisplayClock.cpp" />
+    <ClCompile Include="Kernel\HandLandmarkModel.cpp" />
+    <ClCompile Include="Kernel\HandModels.cpp" />
+    <ClCompile Include="Kernel\HandTracker.cpp" />
+    <ClCompile Include="Kernel\OnnxModel.cpp" />
+    <ClCompile Include="Kernel\PalmDetectorModel.cpp" />
+    <ClCompile Include="Kernel\SystemActions.cpp" />
     <ClCompile Include="LiveTracking.cpp" />
     <ClCompile Include="Log.cpp" />
     <ClCompile Include="MessageWindow.cpp" />
-    <ClCompile Include="OnnxModel.cpp" />
-    <ClCompile Include="PalmDetectorModel.cpp" />
     <ClCompile Include="PhotoTest.cpp" />
     <ClCompile Include="PreviewFrame.cpp" />
     <ClCompile Include="PreviewServer.cpp" />
     <ClCompile Include="ServerPipe.cpp" />
     <ClCompile Include="SettingsStore.cpp" />
-    <ClCompile Include="SystemActions.cpp" />
     <ClCompile Include="TrackingLoop.cpp" />
     <ClCompile Include="TrackingStatus.cpp" />
     <ClCompile Include="TrayIcon.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Benchmark.h" />
-    <ClInclude Include="Camera.h" />
-    <ClInclude Include="CameraSwitcher.h" />
     <ClInclude Include="ControlServer.h" />
-    <ClInclude Include="Cursor.h" />
-    <ClInclude Include="CursorDriver.h" />
-    <ClInclude Include="GestureLog.h" />
-    <ClInclude Include="HandLandmarkModel.h" />
-    <ClInclude Include="HandModels.h" />
-    <ClInclude Include="HandPointer.h" />
-    <ClInclude Include="HandTracker.h" />
+    <ClInclude Include="Gestures\GestureLog.h" />
+    <ClInclude Include="Gestures\GesturePipeline.h" />
+    <ClInclude Include="Gestures\HandPointer.h" />
+    <ClInclude Include="Gestures\PointerDriver.h" />
+    <ClInclude Include="Gestures\PointerGestures.h" />
     <ClInclude Include="ImageFile.h" />
+    <ClInclude Include="Kernel\Camera.h" />
+    <ClInclude Include="Kernel\CameraSwitcher.h" />
+    <ClInclude Include="Kernel\CommandExecutor.h" />
+    <ClInclude Include="Kernel\Cursor.h" />
+    <ClInclude Include="Kernel\DisplayClock.h" />
+    <ClInclude Include="Kernel\HandLandmarkModel.h" />
+    <ClInclude Include="Kernel\HandModels.h" />
+    <ClInclude Include="Kernel\HandTracker.h" />
+    <ClInclude Include="Kernel\OnnxModel.h" />
+    <ClInclude Include="Kernel\PalmDetectorModel.h" />
+    <ClInclude Include="Kernel\SystemActions.h" />
     <ClInclude Include="LiveTracking.h" />
     <ClInclude Include="Log.h" />
     <ClInclude Include="MessageWindow.h" />
-    <ClInclude Include="OnnxModel.h" />
-    <ClInclude Include="PalmDetectorModel.h" />
     <ClInclude Include="PhotoTest.h" />
     <ClInclude Include="PreviewFrame.h" />
     <ClInclude Include="PreviewServer.h" />
     <ClInclude Include="resource.h" />
     <ClInclude Include="ServerPipe.h" />
     <ClInclude Include="SettingsStore.h" />
-    <ClInclude Include="SystemActions.h" />
     <ClInclude Include="Timing.h" />
     <ClInclude Include="TrackingLoop.h" />
     <ClInclude Include="TrackingStatus.h" />

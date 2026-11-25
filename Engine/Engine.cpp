@@ -10,10 +10,10 @@
 #include <winrt/base.h>
 
 #include "Benchmark.h"
-#include "HandModels.h"
+#include "Kernel/HandModels.h"
 #include "LiveTracking.h"
 #include "Log.h"
-#include "OnnxModel.h"
+#include "Kernel/OnnxModel.h"
 #include "PhotoTest.h"
 #include "Settings.h"
 #include "WindowsHeaders.h"

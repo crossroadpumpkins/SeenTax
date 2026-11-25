@@ -161,6 +161,7 @@
     <ClInclude Include="HandLandmarks.h" />
     <ClInclude Include="HandRegion.h" />
     <ClInclude Include="ImagePreprocessing.h" />
+    <ClInclude Include="InputCommand.h" />
     <ClInclude Include="LatestValue.h" />
     <ClInclude Include="MovementPrecision.h" />
     <ClInclude Include="OneEuroFilter.h" />

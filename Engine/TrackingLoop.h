@@ -5,14 +5,14 @@
 #include <stop_token>
 #include <string>
 
-#include "Camera.h"
 #include "ControlMessages.h"
+#include "Kernel/Camera.h"
 #include "LatestValue.h"
 
 namespace seentax
 {
     class ControlServer;
-    class CursorDriver;
+    class GesturePipeline;
     struct HandModels;
     class HandTracker;
     class PreviewServer;
@@ -35,11 +35,13 @@ namespace seentax
         SettingsStore& settings;
         HandModels& models;
         HandTracker& tracker;
-        CursorDriver& cursor;
+        GesturePipeline& gestures; // everything gesture-specific: the loop only uses this interface
         PreviewServer& preview;
         ControlServer& controlPanel;
         bool dryRun = false;
     };
 
+    // One camera frame at a time: the kernel (tracker, distance hint, recalibration) finds the hand, then
+    // the gesture pipeline turns it into input; then the preview and the once-a-second status line.
     void RunTrackingLoop(std::stop_token stop, const TrackingParts& parts);
 }

@@ -9,8 +9,8 @@
 #include <string>
 #include <vector>
 
-#include "HandModels.h"
-#include "HandTracker.h"
+#include "Kernel/HandModels.h"
+#include "Kernel/HandTracker.h"
 #include "ImageFile.h"
 #include "ImagePreprocessing.h"
 #include "Log.h"

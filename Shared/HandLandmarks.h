@@ -44,7 +44,7 @@ namespace seentax
         const auto& b = landmarks[IndexOf(to)];
         return std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));
     }
-
+     
     enum class Hand : std::uint8_t
     {
         Right,

@@ -5,7 +5,6 @@
 #include <stdexcept>
 #include <utility>
 
-#include "FrameGesture.h"
 #include "HandRegion.h"
 
 namespace seentax
@@ -59,13 +58,6 @@ namespace seentax
     }
 
     TrackedFrame HandTracker::Process(const RgbImageView& image, Clock::time_point time)
-    {
-        auto frame = FindHand(image, time);
-        LookForOtherHand(image, time, frame);
-        return frame;
-    }
-
-    TrackedFrame HandTracker::FindHand(const RgbImageView& image, Clock::time_point time)
     {
         if (m_followRegion)
         {
@@ -200,15 +192,11 @@ namespace seentax
         m_activeSeenAt = time;
     }
 
-    void HandTracker::LookForOtherHand(const RgbImageView& image, Clock::time_point time, TrackedFrame& frame)
+    void HandTracker::FindOtherHand(const RgbImageView& image, Clock::time_point time, TrackedFrame& frame)
     {
-        if (frame.handFound && MakesL(frame.model->landmarks))
+        if (!frame.handFound)
         {
-            m_madeLAt = time;
-        }
-        if (!frame.handFound || !m_madeLAt || time - *m_madeLAt > kOtherHandGrace)
-        {
-            m_otherRegion.reset();
+            ForgetOtherHand();
             return;
         }
         const SquareRegion own = *m_activeRegion;

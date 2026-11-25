@@ -9,8 +9,8 @@
 
 #include "Fist.h"
 #include "HandLandmarks.h"
-#include "HandModels.h"
-#include "HandTracker.h"
+#include "Kernel/HandModels.h"
+#include "Kernel/HandTracker.h"
 #include "ImageFile.h"
 #include "Log.h"
 #include "PalmDetection.h"

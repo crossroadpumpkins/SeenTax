@@ -2,21 +2,16 @@
 
 #include <algorithm>
 #include <chrono>
-#include <cmath>
 #include <optional>
-#include <string_view>
 #include <utility>
 
 #include "Calibration.h"
 #include "ControlServer.h"
-#include "Cursor.h"
-#include "CursorDriver.h"
-#include "CursorMapping.h"
-#include "HandModels.h"
-#include "HandPointer.h"
+#include "Gestures/GesturePipeline.h"
 #include "HandRegion.h"
-#include "HandTracker.h"
 #include "ImagePreprocessing.h"
+#include "Kernel/HandModels.h"
+#include "Kernel/HandTracker.h"
 #include "Log.h"
 #include "PreviewFrame.h"
 #include "PreviewMessage.h"
@@ -32,15 +27,11 @@ namespace seentax
     {
         constexpr auto kStatusInterval = std::chrono::seconds(1);
         constexpr auto kCalibrationResultShown = std::chrono::seconds(5);
-        constexpr float kDistanceSmoothingSeconds = 0.5f;
 
         class TrackingLoop
         {
         public:
-            explicit TrackingLoop(const TrackingParts& parts)
-                : m_parts(parts), m_pointer(parts.cursor.Desktop())
-            {
-            }
+            explicit TrackingLoop(const TrackingParts& parts) : m_parts(parts) {}
 
             void Run(std::stop_token stop)
             {
@@ -90,28 +81,32 @@ namespace seentax
             {
                 const auto frameStart = Clock::now();
                 const bool wasFollowing = m_last.handFound;
-                m_last = m_parts.tracker.Process(frame.View(), frame.capturedAt);
+                FindHands(frame);
                 NoteHandCheck(wasFollowing);
-                MeasureHandSquare(frame);
+                MeasureDistance(frame);
                 Calibrate(&m_last, &frame);
-                const bool wrongDistance = WrongDistance();
-                m_backInRange = std::exchange(m_wrongDistance, wrongDistance) && !wrongDistance && m_last.handFound;
-                const auto pointerSettings = PointerSettingsFor(settings, PointerCenter(frame, settings));
-                m_parts.cursor.Publish(m_calibration.Running() ? m_pointer.Lose(frame.capturedAt, "recalibrating")
-                                       : wrongDistance         ? m_pointer.Lose(frame.capturedAt, "hand too close or too far")
-                                                               : m_pointer.Update(m_last, frame, pointerSettings));
+                m_parts.gestures.Track({ frame, m_last, settings, m_distance.Distance(), HoldReasonNow() });
                 const auto frameEnd = Clock::now();
                 ++m_interval.frames;
                 m_interval.palmDetectorRuns += m_last.ranPalmDetector ? 1 : 0;
                 m_interval.processingMs += MillisecondsBetween(frameStart, frameEnd);
                 m_interval.latencyMs += MillisecondsBetween(frame.capturedAt, frameEnd);
                 m_interval.brightness = MeanBrightness(frame.View());
+                SendPreview(frame);
+            }
 
-                if (const auto event = m_parts.cursor.TakeEvent())
+            void FindHands(const CameraFrame& frame)
+            {
+                const auto image = frame.View();
+                m_last = m_parts.tracker.Process(image, frame.capturedAt);
+                if (m_parts.gestures.WantsOtherHand(m_last, frame.capturedAt))
                 {
-                    m_lastEvent = { *event, Clock::now() };
+                    m_parts.tracker.FindOtherHand(image, frame.capturedAt, m_last);
                 }
-                SendPreview(frame, settings, pointerSettings.area);
+                else
+                {
+                    m_parts.tracker.ForgetOtherHand();
+                }
             }
 
             void NoteHandCheck(bool wasFollowing)
@@ -128,55 +123,34 @@ namespace seentax
                 }
             }
 
-            void MeasureHandSquare(const CameraFrame& frame)
+            void MeasureDistance(const CameraFrame& frame)
             {
-                if (!m_last.handFound)
+                std::optional<float> square;
+                if (m_last.handFound)
                 {
-                    m_handSquare.reset();
-                    return;
+                    // The hand's own square, not the one the model looked at: LookAgain enlarges that one, and a
+                    // recovered hand would otherwise start out "too close".
+                    square = HandRegionFromLandmarks(m_last.landmarks).size / static_cast<float>(frame.height);
                 }
-                // The hand's own square, not the one the model looked at: LookAgain enlarges that one, and a
-                // recovered hand would otherwise start out "too close".
-                const float square = HandRegionFromLandmarks(m_last.landmarks).size / static_cast<float>(frame.height);
-                const float seconds = std::max(std::chrono::duration<float>(frame.capturedAt - m_handSquareAt).count(), 0.0f);
-                m_handSquare = m_handSquare ? *m_handSquare + (square - *m_handSquare) * (1.0f - std::exp(-seconds / kDistanceSmoothingSeconds)) : square;
-                m_handSquareAt = frame.capturedAt;
+                m_distance.Update(square, frame.capturedAt);
             }
 
-            bool WrongDistance() const
+            // The kernel's gate: while recentering, or at a distance where tracking isn't reliable, the hand
+            // mustn't drive input, whatever the gestures are.
+            std::optional<HoldReason> HoldReasonNow() const
             {
-                const auto distance = DistanceOf(m_handSquare.value_or(0.0f));
-                return distance == HandDistance::TooFar || distance == HandDistance::TooClose;
+                if (m_calibration.Running())
+                {
+                    return HoldReason::Recalibrating;
+                }
+                if (WrongDistance(m_distance.Distance()))
+                {
+                    return HoldReason::WrongDistance;
+                }
+                return std::nullopt;
             }
 
-            Point2 PointerCenter(const CameraFrame& frame, const Settings& settings)
-            {
-                if (m_handCenter && m_handCenterFrom != settings.center)
-                {
-                    m_handCenter.reset();
-                }
-                if (m_last.newHand || m_backInRange)
-                {
-                    KeepPointerInPlace(frame, settings, m_last.newHand ? "new hand" : "good distance again");
-                }
-                return m_handCenter.value_or(settings.center);
-            }
-
-            void KeepPointerInPlace(const CameraFrame& frame, const Settings& settings, std::string_view why)
-            {
-                const auto cursor = CursorPosition(m_parts.cursor.Desktop());
-                if (!cursor)
-                {
-                    return;
-                }
-                const auto anchor = PointerAnchor(m_last.landmarks);
-                const Point2 inPicture{ anchor.x / static_cast<float>(frame.width), anchor.y / static_cast<float>(frame.height) };
-                m_handCenter = AreaCenterFor(inPicture, *cursor, ActiveAreaFor(settings.center), true);
-                m_handCenterFrom = settings.center;
-                Log("         {}: the pointer continues from ({:.2f}, {:.2f})", why, cursor->x, cursor->y);
-            }
-
-            void SendPreview(const CameraFrame& frame, const Settings& settings, const ActiveArea& area)
+            void SendPreview(const CameraFrame& frame)
             {
                 if (!m_parts.preview.Watched())
                 {
@@ -186,13 +160,10 @@ namespace seentax
                     .fps = m_fps,
                     .cursor = m_parts.dryRun ? CursorMode::DryRun : CursorMode::On,
                     .tooDark = m_interval.brightness < kDarkPicture,
-                    .lastEvent = m_lastEvent,
-                    .area = area,
                     .calibrationSecondsLeft = m_calibration.SecondsLeft(Clock::now()),
-                    .fistUsed = UsesFist(settings.poses),
-                    .distance = DistanceOf(m_handSquare.value_or(0.0f)),
+                    .distance = m_distance.Distance(),
                 };
-                if (auto message = MakePreview(frame, m_last, m_pointer, status))
+                if (auto message = MakePreview(frame, m_last, status, m_parts.gestures))
                 {
                     m_parts.preview.Publish(std::move(*message));
                 }
@@ -215,8 +186,7 @@ namespace seentax
                 std::optional<Point2> handPoint;
                 if (tracked && frame && tracked->handFound)
                 {
-                    const auto anchor = PointerAnchor(tracked->landmarks);
-                    handPoint = Point2{ anchor.x / static_cast<float>(frame->width), anchor.y / static_cast<float>(frame->height) };
+                    handPoint = m_parts.gestures.PointedSpot(*frame, *tracked);
                 }
                 if (const auto result = m_calibration.Update(handPoint, now))
                 {
@@ -268,7 +238,7 @@ namespace seentax
                     return;
                 }
                 m_paused = true;
-                m_parts.cursor.Publish(m_pointer.Lose(Clock::now(), "hand tracking off"));
+                m_parts.gestures.Pause(Clock::now());
                 m_calibration.Cancel();
                 m_calibrationFinishedAt.reset();
                 m_parts.shared.calibration = CalibrationStatus::None;
@@ -300,25 +270,19 @@ namespace seentax
                 const double seconds = MillisecondsBetween(m_interval.start, now) / 1000.0;
                 m_fps = m_interval.frames / seconds;
                 m_parts.shared.fps = static_cast<float>(m_fps);
-                LogStatus(m_started, m_interval, m_parts.shared.droppedFrames.exchange(0), HandStatus(m_interval, m_last, m_pointer, m_calibration.Running(), m_handSquare.value_or(0.0f)),
-                          JitterStatus(m_pointer.TakeJitter()), CursorStatus(m_parts.dryRun, m_parts.cursor.TakeActivity(), seconds));
+                LogStatus(m_started, m_interval, m_parts.shared.droppedFrames.exchange(0),
+                          HandStatus(m_interval, m_last, m_parts.gestures, m_calibration.Running(), m_distance.Square()),
+                          m_parts.gestures.TakeReport(seconds));
                 m_interval = TrackingInterval{};
                 m_parts.controlPanel.StateChanged();
             }
 
             TrackingParts m_parts;
-            HandPointer m_pointer;
             Calibration m_calibration;
             std::optional<Clock::time_point> m_calibrationFinishedAt;
             TrackingInterval m_interval;
             TrackedFrame m_last;
-            std::optional<Point2> m_handCenter;
-            Point2 m_handCenterFrom;
-            bool m_wrongDistance = false;
-            bool m_backInRange = false;
-            std::optional<float> m_handSquare;
-            Clock::time_point m_handSquareAt{};
-            TimedEvent m_lastEvent;
+            HandDistanceMeter m_distance;
             Clock::time_point m_started = Clock::now();
             double m_fps = 0.0;
             bool m_paused = false;

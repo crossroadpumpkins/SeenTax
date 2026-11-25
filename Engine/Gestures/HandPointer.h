@@ -4,12 +4,12 @@
 #include <optional>
 #include <string_view>
 
-#include "Camera.h"
-#include "Cursor.h"
+#include "Kernel/Camera.h"
+#include "Kernel/Cursor.h"
 #include "CursorMapping.h"
 #include "Fist.h"
 #include "GestureLog.h"
-#include "HandTracker.h"
+#include "Kernel/HandTracker.h"
 #include "ImagePreprocessing.h"
 #include "MovementPrecision.h"
 #include "OneEuroFilter.h"
