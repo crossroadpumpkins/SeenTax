@@ -16,6 +16,8 @@ namespace seentax
     struct HandModels;
     class HandTracker;
     class PreviewServer;
+    class RealMouseBlocker;
+    class ScreenHints;
     class SettingsStore;
 
     struct SharedState
@@ -27,6 +29,7 @@ namespace seentax
         std::atomic<int> calibrationSecondsLeft{ 0 };
         std::atomic<CalibrationStatus> calibration{ CalibrationStatus::None };
         std::atomic<std::shared_ptr<const std::string>> inferenceText{ std::make_shared<const std::string>() };
+        std::atomic<bool> shortcutTaken{ false }; // set by the message loop, read for EngineState
     };
 
     struct TrackingParts
@@ -36,6 +39,8 @@ namespace seentax
         HandModels& models;
         HandTracker& tracker;
         GesturePipeline& gestures; // everything gesture-specific: the loop only uses this interface
+        ScreenHints& hints;        // the dimmed screen that says Move back or Move closer
+        RealMouseBlocker& realMouse; // off while SeenTax follows a hand
         PreviewServer& preview;
         ControlServer& controlPanel;
         bool dryRun = false;

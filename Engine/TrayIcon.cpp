@@ -25,6 +25,8 @@ namespace seentax
         constexpr UINT kIconMessage = WM_APP + 2;
         constexpr UINT kExitCommand = 1;
         constexpr UINT kTrackingCommand = 2;
+        constexpr UINT kSettingsCommand = 3;
+        constexpr UINT kInstructionsCommand = 4;
 
         NOTIFYICONDATAW IconData(HWND window)
         {
@@ -69,8 +71,8 @@ namespace seentax
         }
     }
 
-    TrayIcon::TrayIcon(std::function<void()> onToggleTracking, std::function<void()> onExit)
-        : m_onToggleTracking(std::move(onToggleTracking)), m_onExit(std::move(onExit)), m_taskbarCreated(RegisterWindowMessageW(L"TaskbarCreated"))
+    TrayIcon::TrayIcon(Actions actions)
+        : m_actions(std::move(actions)), m_taskbarCreated(RegisterWindowMessageW(L"TaskbarCreated"))
     {
         const HINSTANCE instance = GetModuleHandleW(nullptr);
         WNDCLASSEXW windowClass{};
@@ -125,11 +127,15 @@ namespace seentax
 
     void TrayIcon::ShowError(std::wstring_view text)
     {
+        m_onNoticeClicked = nullptr;
         Notify(kTitle, text, NIIF_ERROR);
     }
 
-    void TrayIcon::ShowNotice(std::wstring_view title, std::wstring_view text)
+    // Windows says only that "the" notification was clicked, so a click belongs to the newest one. It's kept after
+    // the notification times out, because Windows moves it to the notification center, where it may still be clicked.
+    void TrayIcon::ShowNotice(std::wstring_view title, std::wstring_view text, std::function<void()> onClick)
     {
+        m_onNoticeClicked = std::move(onClick);
         Notify(title, text, (m_largeIcon ? NIIF_USER | NIIF_LARGE_ICON : NIIF_INFO) | NIIF_NOSOUND);
     }
 
@@ -175,6 +181,11 @@ namespace seentax
         const std::unique_ptr<std::remove_pointer_t<HMENU>, MenuDeleter> menu(CreatePopupMenu());
         AppendMenuW(menu.get(), MF_STRING | (m_trackingOn ? MF_CHECKED : MF_UNCHECKED), kTrackingCommand, L"Hand tracking");
         AppendMenuW(menu.get(), MF_SEPARATOR, 0, nullptr);
+        // Like the toolbar's buttons, these two work only while hand tracking is on.
+        const UINT windowItem = MF_STRING | (m_trackingOn ? MF_ENABLED : MF_GRAYED);
+        AppendMenuW(menu.get(), windowItem, kSettingsCommand, L"Settings");
+        AppendMenuW(menu.get(), windowItem, kInstructionsCommand, L"How to use SeenTax");
+        AppendMenuW(menu.get(), MF_SEPARATOR, 0, nullptr);
         AppendMenuW(menu.get(), MF_STRING, kExitCommand, L"Exit");
         // Without these two the menu doesn't close when you click somewhere else (documented for TrackPopupMenu).
         SetForegroundWindow(m_window);
@@ -204,6 +215,11 @@ namespace seentax
                 ShowMenu({ GET_X_LPARAM(wParam), GET_Y_LPARAM(wParam) });
             }
             LogNotificationEvent(event);
+            if (event == NIN_BALLOONUSERCLICK && m_onNoticeClicked)
+            {
+                const auto onClick = m_onNoticeClicked; // a copy: the action may show a notice of its own
+                onClick();
+            }
             return 0;
         }
         if (message == m_taskbarCreated)
@@ -211,16 +227,31 @@ namespace seentax
             AddIcon();
             return 0;
         }
-        if (message == WM_COMMAND && LOWORD(wParam) == kExitCommand)
+        if (message == WM_COMMAND && RunCommand(LOWORD(wParam)))
         {
-            m_onExit();
-            return 0;
-        }
-        if (message == WM_COMMAND && LOWORD(wParam) == kTrackingCommand)
-        {
-            m_onToggleTracking();
             return 0;
         }
         return DefWindowProcW(m_window, message, wParam, lParam);
+    }
+
+    bool TrayIcon::RunCommand(UINT command)
+    {
+        switch (command)
+        {
+        case kTrackingCommand:
+            m_actions.toggleTracking();
+            return true;
+        case kSettingsCommand:
+            m_actions.openSettings();
+            return true;
+        case kInstructionsCommand:
+            m_actions.openInstructions();
+            return true;
+        case kExitCommand:
+            m_actions.exit();
+            return true;
+        default:
+            return false;
+        }
     }
 }

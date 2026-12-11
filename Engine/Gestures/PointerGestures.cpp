@@ -35,14 +35,14 @@ namespace seentax
                                                                                100.0 * updates.stalledUpdates / updates.movingUpdates, updates.movingUpdates)
                                                                  : std::string();
             return std::format(
-                "{}, {:.0f} updates/s{}, {} left clicks, {} right clicks, {} double clicks, {} holds, {} windows closed, {} screenshots, {} wheel notches",
+                "{}, {:.0f} updates/s{}, {} left clicks, {} right clicks, {} double clicks, {} holds, {} windows minimized, {} screenshots, {} wheel notches",
                 dryRun ? "dry run (--no-cursor)" : "on", updates.updates / seconds, stalls, activity.leftClicks, activity.rightClicks,
-                activity.doubleClicks, activity.holds, activity.windowsClosed, activity.screenshots, activity.wheelNotches);
+                activity.doubleClicks, activity.holds, activity.windowsMinimized, activity.screenshots, activity.wheelNotches);
         }
     }
 
-    PointerGestures::PointerGestures(CommandExecutor& executor)
-        : m_executor(executor), m_pointer(executor.Desktop()), m_driver(executor)
+    PointerGestures::PointerGestures(CommandExecutor& executor, ScreenHints& hints)
+        : m_executor(executor), m_pointer(executor.Desktop()), m_driver(executor, hints)
     {
     }
 
@@ -59,9 +59,10 @@ namespace seentax
     void PointerGestures::Track(const HandFrame& frame)
     {
         UsePoses(frame.settings.poses);
-        const bool wrongDistance = WrongDistance(frame.distance);
-        const bool backInRange = std::exchange(m_wrongDistance, wrongDistance) && !wrongDistance && frame.tracked.handFound;
-        const auto settings = PointerSettingsFor(frame.settings, PointerCenter(frame, backInRange));
+        // The distance counts even during a recalibration.
+        const bool handHeld = WrongDistance(frame.distance) || (frame.hold && HeldByHand(*frame.hold));
+        const bool usableAgain = std::exchange(m_handHeld, handHeld) && !handHeld && frame.tracked.handFound;
+        const auto settings = PointerSettingsFor(frame.settings, PointerCenter(frame, usableAgain));
         m_area = settings.area;
         const auto at = frame.camera.capturedAt;
         m_driver.Publish(frame.hold ? m_pointer.Lose(at, Describe(*frame.hold)) : m_pointer.Update(frame.tracked, frame.camera, settings));
@@ -136,32 +137,43 @@ namespace seentax
         m_driver.SetGestures(MapGestures(poses));
     }
 
-    // A new hand, or one back at a good distance, moves the active area so the hand's spot maps to where the
-    // cursor is now: the pointer continues instead of jumping. Recenter (a new settings.center) undoes it.
-    Point2 PointerGestures::PointerCenter(const HandFrame& frame, bool backInRange)
+    // A new hand, or one usable again (at a good distance, whole and facing the camera), moves the active
+    // area so the hand's spot maps to where the cursor is now: the pointer continues instead of jumping. Recenter (a new settings.center) undoes it.
+    Point2 PointerGestures::PointerCenter(const HandFrame& frame, bool usableAgain)
     {
         const auto center = frame.settings.center;
         if (m_handCenter && m_handCenterFrom != center)
         {
             m_handCenter.reset();
         }
-        if (frame.tracked.newHand || backInRange)
+        if (frame.tracked.newHand || usableAgain)
         {
-            KeepPointerInPlace(frame, frame.tracked.newHand ? "new hand" : "good distance again");
+            if (const auto cursor = KeepPointerInPlace(frame))
+            {
+                Log("         {}: the pointer continues from ({:.2f}, {:.2f})", frame.tracked.newHand ? "new hand" : "hand usable again", cursor->x,
+                    cursor->y);
+            }
+        }
+        else if (frame.tracked.handFound && m_driver.Scrolling())
+        {
+            // A scroll holds the cursor still while the hand moves up or down. Moving the area with the hand, on
+            // every frame of it, keeps the hand's spot on the cursor, so the pointer doesn't jump when it ends.
+            KeepPointerInPlace(frame);
         }
         return m_handCenter.value_or(center);
     }
 
-    void PointerGestures::KeepPointerInPlace(const HandFrame& frame, std::string_view why)
+    // The cursor's position, if the area could be moved to it.
+    std::optional<Point2> PointerGestures::KeepPointerInPlace(const HandFrame& frame)
     {
         const auto cursor = CursorPosition(m_executor.Desktop());
         if (!cursor)
         {
-            return;
+            return std::nullopt;
         }
         const auto center = frame.settings.center;
         m_handCenter = AreaCenterFor(PointedSpot(frame.camera, frame.tracked), *cursor, ActiveAreaFor(center), true);
         m_handCenterFrom = center;
-        Log("         {}: the pointer continues from ({:.2f}, {:.2f})", why, cursor->x, cursor->y);
+        return cursor;
     }
 }

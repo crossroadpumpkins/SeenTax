@@ -57,7 +57,7 @@ namespace seentax
     CommandExecutor::Activity CommandExecutor::TakeActivity()
     {
         return { m_leftClicks.exchange(0),    m_rightClicks.exchange(0), m_doubleClicks.exchange(0), m_holds.exchange(0),
-                 m_windowsClosed.exchange(0), m_screenshots.exchange(0), m_wheelNotches.exchange(0) };
+                 m_windowsMinimized.exchange(0), m_screenshots.exchange(0), m_wheelNotches.exchange(0) };
     }
 
     void CommandExecutor::Apply(ButtonAction button)
@@ -108,8 +108,8 @@ namespace seentax
     {
         switch (action)
         {
-        case SystemAction::CloseWindow:
-            CloseFocused();
+        case SystemAction::MinimizeWindow:
+            MinimizeFocused();
             break;
         case SystemAction::Screenshot:
             Screenshot();
@@ -134,35 +134,34 @@ namespace seentax
         m_onScreenshot();
     }
 
-    void CommandExecutor::CloseFocused()
+    void CommandExecutor::MinimizeFocused()
     {
-        ++m_windowsClosed;
+        ++m_windowsMinimized;
         if (m_dryRun)
         {
             return;
         }
-        switch (CloseFocusedWindow())
+        switch (MinimizeFocusedWindow())
         {
-        case CloseResult::NoWindow:
-            Log("         close window: no window has the focus");
+        case MinimizeResult::NoWindow:
+            Log("         minimize window: no window has the focus");
             break;
-        case CloseResult::ShellWindow:
-            Log("         close window: skipped, the desktop or the taskbar has the focus");
+        case MinimizeResult::ShellWindow:
+            Log("         minimize window: skipped, the desktop or the taskbar has the focus");
             break;
-        case CloseResult::OwnWindow:
-            Log("         close window: skipped, the Engine's own window has the focus");
+        case MinimizeResult::OwnWindow:
+            Log("         minimize window: skipped, the Engine's own window has the focus");
             break;
-        case CloseResult::Refused:
-            Log("         close window: Windows refused, the app may run as administrator");
+        case MinimizeResult::Refused:
+            Log("         minimize window: Windows refused, the app may run as administrator");
             break;
-        case CloseResult::Sent:
+        case MinimizeResult::Sent:
             break;
         }
     }
 
     bool CommandExecutor::Move(Point2 desktopFraction, bool evenIfSamePixel)
     {
-        // A still hand shouldn't flood Windows with moves to the same pixel.
         const auto pixel = ToDesktopPixels(desktopFraction, m_desktop);
         const bool newPixel = !m_lastMovePixel || !SamePixel(*m_lastMovePixel, pixel);
         if (!newPixel && !evenIfSamePixel)

@@ -41,6 +41,9 @@ namespace seentax
         bool Send(std::span<const std::byte> message);
         void Disconnect();
 
+        // The connected client's process ID, or 0.
+        DWORD ClientProcessId() const;
+
         void ServeClients(std::stop_token stop, const ConnectionLog& log, const std::function<void()>& serveClient);
 
         class Read

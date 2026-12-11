@@ -8,9 +8,7 @@
 #include "Log.h"
 #include "WindowsHeaders.h"
 
-#include <dcomp.h>
-
-#pragma comment(lib, "dcomp")
+#include <dcomp.h> // only for DCompositionWaitForCompositorClock's type: FindCompositorClock looks it up
 
 namespace seentax
 {
@@ -18,6 +16,21 @@ namespace seentax
     {
         constexpr DWORD kCompositorWaitMs = 100;
         constexpr auto kShortestTick = std::chrono::milliseconds(2);
+
+        using WaitForCompositorClock = decltype(&DCompositionWaitForCompositorClock);
+
+        // Windows 11 added the compositor clock. Linking to it would keep Windows 10 from starting the Engine at all
+        // ("The ordinal 1104 could not be located"), so it's looked up once at run time; without it, the timer in
+        // NextTick sets the pace. dcomp.dll then stays loaded for the rest of the run.
+        WaitForCompositorClock FindCompositorClock()
+        {
+            static const WaitForCompositorClock wait = [] {
+                const HMODULE dcomp = LoadLibraryExW(L"dcomp.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+                return dcomp ? reinterpret_cast<WaitForCompositorClock>(GetProcAddress(dcomp, "DCompositionWaitForCompositorClock"))
+                             : nullptr;
+            }();
+            return wait;
+        }
 
         struct Tick
         {
@@ -51,7 +64,8 @@ namespace seentax
 
         Tick NextTick(const winrt::handle& timer, Clock::time_point lastTick, Clock::duration period)
         {
-            const DWORD status = DCompositionWaitForCompositorClock(0, nullptr, kCompositorWaitMs);
+            const WaitForCompositorClock waitForCompositor = FindCompositorClock();
+            const DWORD status = waitForCompositor ? waitForCompositor(0, nullptr, kCompositorWaitMs) : ERROR_PROC_NOT_FOUND;
             const auto now = Clock::now();
             if (status == 0 && now - lastTick >= kShortestTick)
             {
@@ -67,6 +81,11 @@ namespace seentax
         : m_timer(CreateHighResolutionTimer()),
           m_period(std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(1.0 / refreshRateHz)))
     {
+        if (!FindCompositorClock())
+        {
+            m_loggedTimer = true; // said here, more plainly than the status line in WaitForNextFrame would
+            Log("Cursor updates follow a timer: this Windows has no compositor clock (Windows 11 added it)");
+        }
     }
 
     Clock::time_point DisplayClock::WaitForNextFrame()

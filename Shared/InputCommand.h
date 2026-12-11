@@ -19,7 +19,7 @@ namespace seentax
     enum class SystemAction
     {
         None,
-        CloseWindow,
+        MinimizeWindow,
         Screenshot,
     };
 

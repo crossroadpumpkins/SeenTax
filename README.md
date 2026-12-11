@@ -1,10 +1,8 @@
 # SeenTax
 
-SeenTax is a touch-free pointer for Windows. It uses a standard webcam to track one hand in real time and translates its position and gestures into mouse input: the hand moves the cursor, and a pinch between the thumb and a finger clicks. No additional hardware is required.
+SeenTax turns a webcam into a mouse for Windows. It follows one hand: moving the hand moves the pointer, and touching the thumb to a finger clicks. You don't need any other hardware.
 
-All processing takes place on the device. No camera data is stored or transmitted.
-
----
+Everything runs on your computer. SeenTax doesn't save camera images or send them anywhere.
 
 ## Gestures
 
@@ -12,61 +10,64 @@ All processing takes place on the device. No camera data is stored or transmitte
 |---|---|
 | Move the hand | Move the pointer |
 | Tap thumb and index finger | Left click |
+| Tap thumb and index finger twice | Double click |
 | Tap thumb and middle finger | Right click |
-| Hold thumb and index finger | Press and hold: select text, move or resize windows |
+| Hold thumb and index finger | Press and hold, to select text or move and resize windows |
 | Hold thumb and middle finger, move up or down | Scroll |
-| Close and open the fist | Close the active window |
+| Close and open the fist | Minimize the active window |
 | Frame the screen with both hands | Take a screenshot |
 
-Click, hold and scroll gestures can be reassigned in the settings.
-
----
+You can change which pinch does each click, hold and scroll in Settings.
 
 ## Features
 
-- **Low latency.** Hand tracking runs at the camera's full frame rate, and the pointer is updated at the display's refresh rate with motion prediction between frames.
-- **Stable pointing.** Adaptive filtering removes hand tremor at rest without adding lag to fast movements.
-- **Precision mode.** Slow, deliberate movements are scaled down for accurate targeting of small elements.
-- **Either hand.** Users can switch hands at any time; the pointer continues from its current position.
-- **Reliable detection.** A hand is followed only after it has been confirmed over several frames, and input pauses while the hand is too close to or too far from the camera.
-- **Quick control.** Tracking can be paused from the notification area or with **Ctrl+Alt+H** in any application.
+- The pointer moves at the display's refresh rate and glides between camera frames, so it keeps up with the hand.
+- Filtering removes hand tremor when you hold still without slowing down fast moves.
+- Slow, careful moves are scaled down, which makes small buttons easier to hit.
+- Either hand can point. When you switch hands, the pointer carries on from where it is.
+- A new hand has to be seen over several frames before SeenTax follows it. The pointer stops while the hand is too close to or too far from the camera.
+- The pointer also stops while your hand is busy: turned sideways, or partly out of the picture, as when you pick up a cup.
+- The mouse and trackpad turn off while SeenTax follows your hand, so the two don't fight over the pointer.
 
----
+## Settings
+
+Besides the gestures, Settings lets you:
+
+- choose the camera, and whether hand tracking runs on the CPU or the graphics card;
+- turn hand tracking off after 5, 10 or 30 minutes with no hand in view, which also turns the camera off;
+- change the keyboard shortcut that turns hand tracking on and off from any app (Ctrl+Alt+H by default);
+- start SeenTax in the notification area when you sign in to Windows;
+- turn off the busy-hand check, or keep the mouse and trackpad working while a hand is followed;
+- recenter the pointer on where your hand is.
 
 ## Requirements
 
 | | Minimum | Recommended |
 |---|---|---|
-| **OS** | Windows 11, 64-bit | Windows 11 24H2, or later |
-| **Processor** | 4-core x64 processor | 6-core x64 processor |
-| **Graphics** | - | DirectX 12 compatible |
-| **Camera** | 640 x 480 (30) | 1920 x 1080 (60)* |
-| **Storage** | 60 MB | 60 MB |
+| OS | Windows 11, 64-bit | Windows 11 24H2 or later |
+| Processor | 4-core x64 processor | 6-core x64 processor |
+| Graphics | - | DirectX 12 compatible |
+| Camera | 640 x 480 at 30 fps | 1920 x 1080 at 60 fps* |
+| Storage | 60 MB | 60 MB |
 
-\* A higher-resolution camera won't make SeenTax run more smoothly. Good lighting improves tracking far more reliably.
-
----
+\* A sharper camera won't make the pointer smoother. Good lighting helps tracking much more.
 
 ## Performance
 
-Inference time per frame, median of 200 runs:
+Time to run each model on one frame, median of 200 runs:
 
 | | CPU | GPU |
 |---|---|---|
 | Palm detector | 9.5 ms | 2.0 ms |
 | Hand landmark model | 4.3 ms | 1.2 ms |
 
-The palm detector runs only while no hand is being tracked. Once a hand is found, each frame requires the landmark model alone.
+The palm detector only runs while SeenTax is looking for a hand. Once it follows one, each frame needs only the landmark model.
 
-Measured on the reference system: Intel Core i5-13450HX, NVIDIA GeForce RTX 3050 Laptop GPU (6 GB). Performance may vary.
-
----
+Measured on an Intel Core i5-13450HX with an NVIDIA GeForce RTX 3050 Laptop GPU (6 GB).
 
 ## Technology
 
-SeenTax is written in C++20. The control panel is built with WinUI 3, and inference runs on Windows ML with Google's MediaPipe hand models, on either the CPU or the GPU through DirectML.
-
----
+SeenTax is written in C++20. The control panel uses WinUI 3. The hand models are Google's MediaPipe models, run with Windows ML on the CPU or, through DirectML, on the GPU.
 
 ## License
 

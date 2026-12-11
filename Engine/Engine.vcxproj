@@ -167,7 +167,10 @@
     <ClCompile Include="Kernel\HandTracker.cpp" />
     <ClCompile Include="Kernel\OnnxModel.cpp" />
     <ClCompile Include="Kernel\PalmDetectorModel.cpp" />
+    <ClCompile Include="Kernel\RealMouseBlocker.cpp" />
+    <ClCompile Include="Kernel\ScreenHints.cpp" />
     <ClCompile Include="Kernel\SystemActions.cpp" />
+    <ClCompile Include="Kernel\TextCard.cpp" />
     <ClCompile Include="LiveTracking.cpp" />
     <ClCompile Include="Log.cpp" />
     <ClCompile Include="MessageWindow.cpp" />
@@ -199,7 +202,10 @@
     <ClInclude Include="Kernel\HandTracker.h" />
     <ClInclude Include="Kernel\OnnxModel.h" />
     <ClInclude Include="Kernel\PalmDetectorModel.h" />
+    <ClInclude Include="Kernel\RealMouseBlocker.h" />
+    <ClInclude Include="Kernel\ScreenHints.h" />
     <ClInclude Include="Kernel\SystemActions.h" />
+    <ClInclude Include="Kernel\TextCard.h" />
     <ClInclude Include="LiveTracking.h" />
     <ClInclude Include="Log.h" />
     <ClInclude Include="MessageWindow.h" />

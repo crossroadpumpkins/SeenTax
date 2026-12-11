@@ -6,10 +6,14 @@
   <ItemGroup>
     <Page Include="MainWindow.xaml" />
     <Page Include="CameraView.xaml" />
+    <Page Include="SettingsWindow.xaml" />
+    <Page Include="InstructionsWindow.xaml" />
   </ItemGroup>
   <ItemGroup>
     <Midl Include="MainWindow.idl" />
     <Midl Include="CameraView.idl" />
+    <Midl Include="SettingsWindow.idl" />
+    <Midl Include="InstructionsWindow.idl" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="pch.cpp" />
@@ -19,6 +23,9 @@
   <ItemGroup>
     <ClInclude Include="pch.h" />
     <ClInclude Include="EngineConnection.h" />
+    <ClInclude Include="Applying.h" />
+    <ClInclude Include="PoseText.h" />
+    <ClInclude Include="WindowPlacement.h" />
   </ItemGroup>
   <ItemGroup>
     <Image Include="Assets\Wide310x150Logo.scale-200.png">

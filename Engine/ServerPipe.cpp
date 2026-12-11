@@ -93,6 +93,12 @@ namespace seentax
         DisconnectNamedPipe(m_pipe.get());
     }
 
+    DWORD ServerPipe::ClientProcessId() const
+    {
+        ULONG process = 0;
+        return GetNamedPipeClientProcessId(m_pipe.get(), &process) ? process : 0;
+    }
+
     void ServerPipe::ServeClients(std::stop_token stop, const ConnectionLog& log, const std::function<void()>& serveClient)
     {
         const std::stop_callback cancel(stop, [this] { Cancel(); });

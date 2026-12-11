@@ -20,6 +20,9 @@
 #include "Kernel/CommandExecutor.h"
 #include "Kernel/HandModels.h"
 #include "Kernel/HandTracker.h"
+#include "Kernel/RealMouseBlocker.h"
+#include "Kernel/ScreenHints.h"
+#include "Kernel/SystemActions.h"
 #include "Log.h"
 #include "MessageWindow.h"
 #include "PreviewMessage.h"
@@ -27,6 +30,7 @@
 #include "ServerPipe.h"
 #include "Settings.h"
 #include "SettingsStore.h"
+#include "Shortcut.h"
 #include "Timing.h"
 #include "TrackingLoop.h"
 #include "TrayIcon.h"
@@ -37,14 +41,12 @@ namespace seentax
     namespace
     {
         constexpr int kToggleHotkeyId = 1;
-        constexpr UINT kToggleHotkeyModifiers = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT;
-        constexpr UINT kToggleHotkeyKey = 'H';
-        constexpr const char* kToggleHotkeyName = "Ctrl+Alt+H";
 
         constexpr UINT kStopMessage = WM_APP + 1;
         constexpr UINT kSettingsChangedMessage = WM_APP + 3;
         constexpr UINT kCameraChangedMessage = WM_APP + 4;
         constexpr UINT kScreenshotTakenMessage = WM_APP + 5;
+        constexpr UINT kControlPanelNotStartedMessage = WM_APP + 6;
         constexpr UINT_PTR kStopTimerId = 1;
 
         void RequestStop()
@@ -82,8 +84,9 @@ namespace seentax
 
         std::string DescribeSettings(const Settings& settings)
         {
-            return std::format("Settings: hand tracking {}, {}, {}, inference device {}", settings.trackingOn ? "on" : "off",
-                               DescribePoses(settings.poses), DescribeCamera(settings.cameraId), NameOf(settings.inferenceDevice, kInferenceDeviceNames));
+            return std::format("Settings: hand tracking {}, precision mode {}, {}, {}, inference device {}", settings.trackingOn ? "on" : "off",
+                               settings.precisionMode ? "on" : "off", DescribePoses(settings.poses), DescribeCamera(settings.cameraId),
+                               NameOf(settings.inferenceDevice, kInferenceDeviceNames));
         }
 
         void LogChanges(const Settings& before, const Settings& after)
@@ -91,6 +94,10 @@ namespace seentax
             if (before.trackingOn != after.trackingOn)
             {
                 Log("Hand tracking {}", after.trackingOn ? "on" : "off");
+            }
+            if (before.precisionMode != after.precisionMode)
+            {
+                Log("Precision mode {}", after.precisionMode ? "on" : "off");
             }
             if (before.poses != after.poses)
             {
@@ -102,23 +109,41 @@ namespace seentax
             }
         }
 
-        void LogSetup(const LiveOptions& options, const std::optional<ScopedHotkey>& hotkey, DesktopSize desktop, int refreshRateHz,
-                      const Settings& settings)
+        void LogSetup(const LiveOptions& options, DesktopSize desktop, int refreshRateHz, const Settings& settings)
         {
             Log("Desktop: {} x {}; the cursor moves {} times a second while a hand is in view.", desktop.width, desktop.height, refreshRateHz);
-            if (!options.moveCursor)
+            Log("Cursor: {}", options.moveCursor ? "on"
+                                                 : "dry run (--no-cursor). Everything runs except moving, clicking and scrolling the real "
+                                                   "mouse and minimizing windows.");
+            Log("{}", DescribeSettings(settings));
+        }
+
+        UINT HotkeyModifiers(const Shortcut& shortcut)
+        {
+            UINT modifiers = MOD_NOREPEAT; // holding the keys down toggles once
+            modifiers |= (shortcut.modifiers & Shortcut::kCtrl) ? MOD_CONTROL : 0;
+            modifiers |= (shortcut.modifiers & Shortcut::kAlt) ? MOD_ALT : 0;
+            modifiers |= (shortcut.modifiers & Shortcut::kShift) ? MOD_SHIFT : 0;
+            return modifiers;
+        }
+
+        // The hand tracking on/off shortcut, registered again whenever its setting changes. Another app may
+        // hold the same keys; the Settings window then says so (EngineState::shortcutTaken).
+        void UseShortcut(std::optional<ScopedHotkey>& hotkey, HWND window, std::wstring_view text, SharedState& shared)
+        {
+            const auto shortcut = ShortcutOrDefault(text);
+            hotkey.reset(); // first: the same keys can't be registered twice
+            hotkey.emplace(window, kToggleHotkeyId, HotkeyModifiers(shortcut), shortcut.key);
+            shared.shortcutTaken = !hotkey->Registered();
+            const auto name = winrt::to_string(ToText(shortcut));
+            if (hotkey->Registered())
             {
-                Log("Cursor: dry run (--no-cursor). Everything runs except moving, clicking and scrolling the real mouse and closing windows.");
-            }
-            else if (hotkey && hotkey->Registered())
-            {
-                Log("Cursor: on. {} turns hand tracking off and on from any window.", kToggleHotkeyName);
+                Log("{} turns hand tracking off and on from any window", name);
             }
             else
             {
-                Log("Cursor: on. {} is taken by another app, so turn hand tracking off from the tray icon.", kToggleHotkeyName);
+                Log("{} is taken by another app, so it does nothing", name);
             }
-            Log("{}", DescribeSettings(settings));
         }
 
         struct EngineParts
@@ -171,6 +196,7 @@ namespace seentax
             state.calibration = shared.calibration;
             state.calibrationSecondsLeft = shared.calibrationSecondsLeft;
             state.inferenceText = winrt::to_hstring(*shared.inferenceText.load());
+            state.shortcutTaken = shared.shortcutTaken;
             return state;
         }
 
@@ -212,17 +238,17 @@ namespace seentax
         // The kernel carries out input; the gesture pipeline decides it. Swapping the gestures means
         // constructing another GesturePipeline here: nothing else in the Engine names PointerGestures.
         CommandExecutor executor(!options.moveCursor, [] { PostToEngine(kScreenshotTakenMessage); });
-        PointerGestures gestures(executor);
-        std::optional<ScopedHotkey> hotkey;
+        ScreenHints hints; // here, on the message loop's thread, where its windows have to live
+        RealMouseBlocker realMouse; // the tracking loop says when; made before `tracking`, whose thread has stopped when it goes
+        PointerGestures gestures(executor, hints);
+        LogSetup(options, executor.Desktop(), gestures.RefreshRateHz(), applied);
+        std::optional<ScopedHotkey> hotkey; // none in a dry run
         if (options.moveCursor)
         {
-            hotkey.emplace(messages.Handle(), kToggleHotkeyId, kToggleHotkeyModifiers, kToggleHotkeyKey);
+            UseShortcut(hotkey, messages.Handle(), applied.trackingShortcut, shared);
         }
-        LogSetup(options, hotkey, executor.Desktop(), gestures.RefreshRateHz(), applied);
 
         const auto toggleTracking = [&settings] { settings.Change([](Settings& changed) { changed.trackingOn = !changed.trackingOn; }); };
-        TrayIcon tray(toggleTracking, RequestStop);
-        tray.ShowState(applied.trackingOn, false);
         CameraSwitcher camera(
             [&shared](CameraFrame&& frame) {
                 if (shared.frames.Put(std::move(frame)))
@@ -237,10 +263,25 @@ namespace seentax
             [&settings, &shared](const EngineRequest& request) { HandleRequest(request, settings, shared); }, [&camera] { camera.RefreshList(); });
         PreviewServer preview(std::move(previewPipe));
 
+        // The tray menu's Settings and How to use SeenTax are Control Panel windows, so the Engine asks the
+        // Control Panel for them, and starts one if none is connected or on its way.
+        const auto openInControlPanel = [&controlPanel](PanelWindow window) {
+            if (!controlPanel.Open(window))
+            {
+                StartControlPanel([] { PostToEngine(kControlPanelNotStartedMessage); });
+            }
+        };
+        // Made after controlPanel, because its menu uses it.
+        TrayIcon tray({ .toggleTracking = toggleTracking,
+                        .openSettings = [&openInControlPanel] { openInControlPanel(PanelWindow::Settings); },
+                        .openInstructions = [&openInControlPanel] { openInControlPanel(PanelWindow::Instructions); },
+                        .exit = RequestStop });
+        tray.ShowState(applied.trackingOn, false);
+
         const EngineParts parts{ settings, gestures, camera, tray, controlPanel };
         CameraSwitcher::Status shownCamera;
         std::optional<std::string> trackingFailure;
-        const TrackingParts trackingParts{ shared, settings, models, tracker, gestures, preview, controlPanel, !options.moveCursor };
+        const TrackingParts trackingParts{ shared, settings, models, tracker, gestures, hints, realMouse, preview, controlPanel, !options.moveCursor };
         std::jthread tracking(TrackHand, std::cref(trackingParts), std::ref(trackingFailure));
 
         if (options.secondsToRun)
@@ -263,13 +304,25 @@ namespace seentax
                 }
                 break;
             case kSettingsChangedMessage:
+            {
+                const auto shortcutBefore = applied.trackingShortcut;
                 ApplySettings(parts, applied);
+                if (options.moveCursor && applied.trackingShortcut != shortcutBefore)
+                {
+                    UseShortcut(hotkey, messages.Handle(), applied.trackingShortcut, shared);
+                    controlPanel.StateChanged();
+                }
                 break;
+            }
             case kCameraChangedMessage:
                 ShowCameraStatus(parts, shownCamera);
                 break;
             case kScreenshotTakenMessage:
-                tray.ShowNotice(L"Screenshot taken", L"Saved to Pictures > Screenshots");
+                tray.ShowNotice(L"Screenshot taken", L"Saved to Pictures > Screenshots", OpenScreenshotsFolder);
+                break;
+            case kControlPanelNotStartedMessage:
+                controlPanel.DropOpenRequest();
+                tray.ShowError(L"Couldn't open SeenTax. Open it from the Start menu instead.");
                 break;
             default:
                 break;

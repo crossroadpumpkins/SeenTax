@@ -27,6 +27,9 @@ namespace seentax
         // The smoothed speed, in units per second.
         Point2 Velocity() const { return m_velocity; }
 
+        // From the next value on. The smoothed value and speed carry over, so the output doesn't jump.
+        void UseSettings(OneEuroSettings settings) { m_settings = settings; }
+
         void Reset() { m_lastTime.reset(); }
 
     private:

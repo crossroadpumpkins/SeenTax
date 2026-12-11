@@ -7,7 +7,7 @@
 namespace seentax
 {
     // Wakes once per displayed frame: on the compositor clock (DCompositionWaitForCompositorClock) when
-    // Windows has one, otherwise on a high-resolution timer at `refreshRateHz`. Use it on one thread.
+    // Windows has one (Windows 11), otherwise on a high-resolution timer at `refreshRateHz`. Use it on one thread.
     class DisplayClock
     {
     public:

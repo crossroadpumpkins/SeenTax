@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -36,6 +37,31 @@ namespace seentax
         Gpu,
     };
 
+    // How long hand tracking runs with no hand in view before it turns itself off.
+    enum class IdlePause : std::uint8_t
+    {
+        Never,
+        After5Minutes,
+        After10Minutes,
+        After30Minutes,
+    };
+
+    constexpr std::optional<std::chrono::minutes> PauseAfter(IdlePause pause)
+    {
+        switch (pause)
+        {
+        case IdlePause::After5Minutes:
+            return std::chrono::minutes(5);
+        case IdlePause::After10Minutes:
+            return std::chrono::minutes(10);
+        case IdlePause::After30Minutes:
+            return std::chrono::minutes(30);
+        case IdlePause::Never:
+            break;
+        }
+        return std::nullopt;
+    }
+
     inline constexpr std::size_t kPoseCount = 8;
 
     using PoseBindings = std::array<Pose, kPointerActionCount>;
@@ -45,21 +71,27 @@ namespace seentax
     struct Settings
     {
         bool trackingOn = true;
+        bool precisionMode = false; // steadier pointer for a shaking hand (HandPointer.cpp)
         PoseBindings poses = kDefaultPoses;
         std::wstring cameraId;
         Point2 center{ 0.5f, 0.5f };
         InferenceDevice inferenceDevice = InferenceDevice::Auto;
+        IdlePause idlePause = IdlePause::After10Minutes;
+        bool busyHandCheck = true;  // HandViewGate: a hand turned sideways or partly out of view holds the pointer
+        bool blockRealMouse = true; // RealMouseBlocker: the mouse and trackpad are off while a hand is followed
+        std::wstring trackingShortcut = L"Ctrl+Alt+H"; // turns hand tracking on and off; text as in Shortcut.h
 
         bool operator==(const Settings&) const = default;
     };
 
     inline constexpr std::array<std::string_view, 2> kHandNames{ "right", "left" };
     inline constexpr std::array<std::string_view, 3> kInferenceDeviceNames{ "auto", "cpu", "gpu" };
+    inline constexpr std::array<std::string_view, 4> kIdlePauseNames{ "never", "5-minutes", "10-minutes", "30-minutes" };
     inline constexpr std::array<std::string_view, kPoseCount> kPoseNames{
         "off", "index-tap", "index-double-tap", "index-hold", "middle-tap", "middle-double-tap", "middle-hold", "fist",
     };
     inline constexpr std::array<std::string_view, kPointerActionCount> kPointerActionNames{
-        "leftClick", "rightClick", "doubleClick", "pressAndHold", "closeWindow", "scroll",
+        "leftClick", "rightClick", "doubleClick", "pressAndHold", "minimizeWindow", "scroll",
     };
 
     template <typename Enum, std::size_t N>
@@ -84,6 +116,12 @@ namespace seentax
     struct EnumNames<InferenceDevice>
     {
         static constexpr const auto& kNames = kInferenceDeviceNames;
+    };
+
+    template <>
+    struct EnumNames<IdlePause>
+    {
+        static constexpr const auto& kNames = kIdlePauseNames;
     };
 
     template <typename>
@@ -111,9 +149,14 @@ namespace seentax
     // code that uses it. A field missing here is never saved or sent. The order is the order in the JSON.
     inline constexpr std::tuple kSettingFields{
         SettingField<&Settings::trackingOn>{ L"trackingOn" },
+        SettingField<&Settings::precisionMode>{ L"precisionMode" },
         SettingField<&Settings::poses>{ L"poses" },
         SettingField<&Settings::cameraId>{ L"camera" },
         SettingField<&Settings::inferenceDevice>{ L"inferenceDevice" },
+        SettingField<&Settings::idlePause>{ L"idlePause" },
+        SettingField<&Settings::busyHandCheck>{ L"busyHandCheck" },
+        SettingField<&Settings::blockRealMouse>{ L"blockRealMouse" },
+        SettingField<&Settings::trackingShortcut>{ L"trackingShortcut" },
         SettingField<&Settings::center>{ L"center", false }, // Recenter moves it inside the Engine
     };
 
@@ -183,7 +226,7 @@ namespace seentax
 
     constexpr bool Allows(PointerAction action, Pose pose)
     {
-        if (action == PointerAction::CloseWindow)
+        if (action == PointerAction::MinimizeWindow)
         {
             return pose == Pose::Fist;
         }
@@ -210,7 +253,7 @@ namespace seentax
     inline Settings Normalized(Settings settings)
     {
         settings.center = { std::clamp(settings.center.x, 0.0f, 1.0f), std::clamp(settings.center.y, 0.0f, 1.0f) };
-        settings.poses[static_cast<std::size_t>(PointerAction::CloseWindow)] = Pose::Fist;
+        settings.poses[static_cast<std::size_t>(PointerAction::MinimizeWindow)] = Pose::Fist;
         std::array<bool, kPoseCount> taken{};
         for (std::size_t i = 0; i < settings.poses.size(); ++i)
         {

@@ -55,7 +55,7 @@ namespace seentax
     [[nodiscard]] bool BgraToRgb(std::span<const std::uint8_t> bgra, int width, int height, int strideBytes,
                                  std::span<std::uint8_t> rgb);
 
-    // Shrinks the image `factor` times each way, each pixel the average of a factor x factor block, into
+    // Shrinks the image `factor` times each way, each pixel the average of a factor x factor block, into   
     // packed opaque BGRA of (width / factor) x (height / factor). False on a bad size.
     [[nodiscard]] bool DownscaleToBgra(const RgbImageView& image, int factor, std::span<std::uint8_t> bgra);
 }

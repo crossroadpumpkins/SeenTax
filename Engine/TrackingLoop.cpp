@@ -2,16 +2,21 @@
 
 #include <algorithm>
 #include <chrono>
+#include <format>
 #include <optional>
+#include <string>
 #include <utility>
 
 #include "Calibration.h"
 #include "ControlServer.h"
 #include "Gestures/GesturePipeline.h"
 #include "HandRegion.h"
+#include "HandView.h"
 #include "ImagePreprocessing.h"
 #include "Kernel/HandModels.h"
 #include "Kernel/HandTracker.h"
+#include "Kernel/RealMouseBlocker.h"
+#include "Kernel/ScreenHints.h"
 #include "Log.h"
 #include "PreviewFrame.h"
 #include "PreviewMessage.h"
@@ -57,6 +62,8 @@ namespace seentax
                     else
                     {
                         Calibrate(nullptr, nullptr);
+                        m_parts.hints.ShowDistance(HandDistance::Unknown); // no picture for a second: the camera stopped
+                        BlockRealMouse(false);
                     }
                     Report();
                 }
@@ -83,7 +90,10 @@ namespace seentax
                 const bool wasFollowing = m_last.handFound;
                 FindHands(frame);
                 NoteHandCheck(wasFollowing);
+                BlockRealMouse(m_last.handFound && settings.blockRealMouse);
                 MeasureDistance(frame);
+                CheckView(frame, settings.busyHandCheck);
+                m_parts.hints.ShowDistance(m_distance.Distance());
                 Calibrate(&m_last, &frame);
                 m_parts.gestures.Track({ frame, m_last, settings, m_distance.Distance(), HoldReasonNow() });
                 const auto frameEnd = Clock::now();
@@ -93,6 +103,28 @@ namespace seentax
                 m_interval.latencyMs += MillisecondsBetween(frame.capturedAt, frameEnd);
                 m_interval.brightness = MeanBrightness(frame.View());
                 SendPreview(frame);
+                PauseWhenIdle(settings.idlePause);
+            }
+
+            // Turns hand tracking off after the chosen time without a hand, as the tray switch does, so the
+            // camera and its light go off too.
+            void PauseWhenIdle(IdlePause pause)
+            {
+                const auto now = Clock::now();
+                if (m_last.handFound || pause != m_idlePause)
+                {
+                    m_handSeenAt = now; // a new choice counts from now, not from the last hand
+                    m_idlePause = pause;
+                    return;
+                }
+                const auto after = PauseAfter(pause);
+                if (!after || now - m_handSeenAt < *after)
+                {
+                    return;
+                }
+                Log("No hand for {} minutes: hand tracking off", after->count());
+                m_handSeenAt = now; // asked once: the change reaches this loop a frame or so later
+                m_parts.settings.Change([](Settings& changed) { changed.trackingOn = false; });
             }
 
             void FindHands(const CameraFrame& frame)
@@ -123,6 +155,25 @@ namespace seentax
                 }
             }
 
+            // While SeenTax follows a hand, even at a distance where the hand doesn't drive input, the real mouse
+            // and trackpad are off, unless the settings say otherwise. A dry run never touches the mouse, so it
+            // leaves them alone too.
+            void BlockRealMouse(bool block)
+            {
+                if (m_parts.dryRun)
+                {
+                    return;
+                }
+                if (block)
+                {
+                    m_parts.realMouse.HandFollowed();
+                }
+                else
+                {
+                    m_parts.realMouse.Release();
+                }
+            }
+
             void MeasureDistance(const CameraFrame& frame)
             {
                 std::optional<float> square;
@@ -133,6 +184,27 @@ namespace seentax
                     square = HandRegionFromLandmarks(m_last.landmarks).size / static_cast<float>(frame.height);
                 }
                 m_distance.Update(square, frame.capturedAt);
+            }
+
+            // Holds the pointer for a busy hand: one holding something, turned sideways or half out of view.
+            // Off in the settings, it judges no hand, so nothing is held.
+            void CheckView(const CameraFrame& frame, bool on)
+            {
+                const auto before = m_view.Problem();
+                if (on && m_last.handFound && m_last.model)
+                {
+                    m_view.Update(HandView{ .allInside = AllInside(m_last.landmarks, frame.width, frame.height),
+                                            .facing = PalmFacing(m_last.model->worldLandmarks) });
+                }
+                else
+                {
+                    m_view.Update(std::nullopt);
+                }
+                const auto after = m_view.Problem();
+                if (m_last.handFound && after != before)
+                {
+                    Log("         {}", after ? std::format("pointer held: {}", Describe(*after)) : std::string("pointer free: whole hand in view"));
+                }
             }
 
             // The kernel's gate: while recentering, or at a distance where tracking isn't reliable, the hand
@@ -146,6 +218,10 @@ namespace seentax
                 if (WrongDistance(m_distance.Distance()))
                 {
                     return HoldReason::WrongDistance;
+                }
+                if (const auto problem = m_view.Problem())
+                {
+                    return *problem == HandViewProblem::PartlyOutside ? HoldReason::PartlyOutside : HoldReason::PalmTurned;
                 }
                 return std::nullopt;
             }
@@ -239,6 +315,8 @@ namespace seentax
                 }
                 m_paused = true;
                 m_parts.gestures.Pause(Clock::now());
+                m_parts.hints.ShowDistance(HandDistance::Unknown);
+                BlockRealMouse(false);
                 m_calibration.Cancel();
                 m_calibrationFinishedAt.reset();
                 m_parts.shared.calibration = CalibrationStatus::None;
@@ -256,6 +334,7 @@ namespace seentax
                     return;
                 }
                 m_paused = false;
+                m_handSeenAt = Clock::now();
                 m_interval = TrackingInterval{};
                 m_parts.shared.droppedFrames = 0;
             }
@@ -283,6 +362,9 @@ namespace seentax
             TrackingInterval m_interval;
             TrackedFrame m_last;
             HandDistanceMeter m_distance;
+            HandViewGate m_view;
+            Clock::time_point m_handSeenAt = Clock::now(); // or when tracking started: PauseWhenIdle counts from it
+            IdlePause m_idlePause = IdlePause::Never;
             Clock::time_point m_started = Clock::now();
             double m_fps = 0.0;
             bool m_paused = false;

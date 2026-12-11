@@ -75,7 +75,16 @@
     <ClCompile Include="Kernel\PalmDetectorModel.cpp">
       <Filter>Kernel</Filter>
     </ClCompile>
+    <ClCompile Include="Kernel\RealMouseBlocker.cpp">
+      <Filter>Kernel</Filter>
+    </ClCompile>
+    <ClCompile Include="Kernel\ScreenHints.cpp">
+      <Filter>Kernel</Filter>
+    </ClCompile>
     <ClCompile Include="Kernel\SystemActions.cpp">
+      <Filter>Kernel</Filter>
+    </ClCompile>
+    <ClCompile Include="Kernel\TextCard.cpp">
       <Filter>Kernel</Filter>
     </ClCompile>
     <ClCompile Include="LiveTracking.cpp">
@@ -167,7 +176,16 @@
     <ClInclude Include="Kernel\PalmDetectorModel.h">
       <Filter>Kernel</Filter>
     </ClInclude>
+    <ClInclude Include="Kernel\RealMouseBlocker.h">
+      <Filter>Kernel</Filter>
+    </ClInclude>
+    <ClInclude Include="Kernel\ScreenHints.h">
+      <Filter>Kernel</Filter>
+    </ClInclude>
     <ClInclude Include="Kernel\SystemActions.h">
+      <Filter>Kernel</Filter>
+    </ClInclude>
+    <ClInclude Include="Kernel\TextCard.h">
       <Filter>Kernel</Filter>
     </ClInclude>
     <ClInclude Include="LiveTracking.h">

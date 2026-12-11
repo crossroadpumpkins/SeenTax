@@ -65,7 +65,7 @@ namespace seentax
         LeftClick,
         RightClick,
         DoubleClick,
-        CloseWindow,
+        MinimizeWindow,
         Screenshot,
         Scroll,
         Hold,
@@ -89,8 +89,8 @@ namespace seentax
             return "right click";
         case GestureEvent::DoubleClick:
             return "double click";
-        case GestureEvent::CloseWindow:
-            return "close window";
+        case GestureEvent::MinimizeWindow:
+            return "minimize window";
         case GestureEvent::Screenshot:
             return "screenshot";
         case GestureEvent::Scroll:
@@ -124,6 +124,50 @@ namespace seentax
         return event == GestureEvent::LeftClick || event == GestureEvent::RightClick || event == GestureEvent::DoubleClick;
     }
 
+    // The words next to the pointer for a moment after an action; empty for events that do nothing on screen.
+    constexpr std::wstring_view LabelFor(GestureEvent event)
+    {
+        switch (event)
+        {
+        case GestureEvent::LeftClick:
+            return L"Click";
+        case GestureEvent::RightClick:
+            return L"Right click";
+        case GestureEvent::DoubleClick:
+            return L"Double click";
+        case GestureEvent::MinimizeWindow:
+            return L"Minimize";
+        default:
+            return {}; // a screenshot gets none: the label would be in the picture
+        }
+    }
+
+    // What a pinch is doing for as long as it lasts.
+    enum class OngoingGesture : std::uint8_t
+    {
+        None,
+        Holding,  // the left button is down and the cursor stays put
+        Dragging, // the left button is down and the cursor follows the hand
+        Scrolling,
+    };
+
+    // The words next to the pointer while it lasts.
+    constexpr std::wstring_view LabelFor(OngoingGesture ongoing)
+    {
+        switch (ongoing)
+        {
+        case OngoingGesture::Holding:
+            return L"Holding";
+        case OngoingGesture::Dragging:
+            return L"Dragging";
+        case OngoingGesture::Scrolling:
+            return L"Scrolling";
+        case OngoingGesture::None:
+            break;
+        }
+        return {};
+    }
+
     enum class Gesture : std::uint8_t
     {
         Tap,
@@ -139,7 +183,7 @@ namespace seentax
         RightClick,
         DoubleClick,
         PressAndHold,
-        CloseWindow,
+        MinimizeWindow,
         Scroll,
     };
 
@@ -169,6 +213,12 @@ namespace seentax
     public:
         static constexpr std::chrono::milliseconds kMaxTapDuration{ 600 }; // a first pinch held longer holds the button
         static constexpr std::chrono::milliseconds kDoubleTapWindow{ 300 }; // from letting go to the second pinch
+        // Plus this many camera frames: the let-go is seen a few frames late, and a slow camera has few to spare.
+        static constexpr float kDoubleTapWindowFrames = 2.0f;
+        // In a quick double tap the second pinch is often shallower than the first (0.38-0.40 in the 2026-12-11
+        // log), so while one is expected it may start below this instead of PinchDetector::kPressBelow.
+        static constexpr float kSecondPinchBelow = 0.42f;
+        static_assert(kSecondPinchBelow > PinchDetector::kPressBelow && kSecondPinchBelow < PinchDetector::kReleaseAbove);
         static constexpr std::chrono::milliseconds kPinchLookBack{ 100 };   // clicks land where the hand was just before the pinch
         static constexpr std::chrono::milliseconds kSettleTime{ 300 };      // the first frames of a hand are the least reliable
         static constexpr float kMaxPinchStartSpeed = 0.35f;                 // camera picture widths per second
@@ -199,6 +249,8 @@ namespace seentax
 
         bool FollowsMovingHand() const;
 
+        OngoingGesture Ongoing() const;
+
     private:
         enum class State
         {
@@ -218,6 +270,8 @@ namespace seentax
         std::optional<Trigger> StartingTrigger(const PointerSample& sample) const;
         bool Uses(Trigger trigger) const;
         bool Closed(const PointerSample& sample) const;
+        bool SecondPinchStarted(const PointerSample& sample) const;
+        SteadyTime::duration DoubleTapWindow() const;
         bool FistTakesOver(const PointerSample& sample) const;
         static bool HandOpen(const PointerSample& sample);
         std::chrono::milliseconds MaxTapDuration() const;

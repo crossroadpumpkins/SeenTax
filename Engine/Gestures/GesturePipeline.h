@@ -19,11 +19,30 @@ namespace seentax
     {
         Recalibrating,
         WrongDistance, // the distance hint says Move closer or Move back
+        PartlyOutside, // HandViewGate: not all 21 points are inside the picture
+        PalmTurned,    // HandViewGate: the palm doesn't face the camera
     };
 
     constexpr std::string_view Describe(HoldReason reason)
     {
-        return reason == HoldReason::Recalibrating ? "recalibrating" : "hand too close or too far";
+        switch (reason)
+        {
+        case HoldReason::Recalibrating:
+            return "recalibrating";
+        case HoldReason::WrongDistance:
+            return "hand too close or too far";
+        case HoldReason::PartlyOutside:
+            return "part of the hand outside the picture";
+        case HoldReason::PalmTurned:
+            break;
+        }
+        return "palm turned away from the camera";
+    }
+
+    // Every hold but a recalibration: when it ends, the pointer continues from the cursor.
+    constexpr bool HeldByHand(HoldReason reason)
+    {
+        return reason != HoldReason::Recalibrating;
     }
 
     // One camera frame, as the kernel saw it.

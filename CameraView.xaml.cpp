@@ -476,7 +476,7 @@ namespace winrt::SeenTax::implementation
         case GestureEvent::Scroll:
             return m_palette.leftClick;
         case GestureEvent::RightClick:
-        case GestureEvent::CloseWindow:
+        case GestureEvent::MinimizeWindow:
         case GestureEvent::Screenshot:
             return m_palette.rightClick;
         default:

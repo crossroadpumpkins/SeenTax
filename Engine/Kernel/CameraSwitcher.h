@@ -20,6 +20,7 @@ namespace seentax
     public:
         struct Status
         {
+            // Camerra Status.
             CameraStatus status = CameraStatus::Off;
             std::wstring text;
 
@@ -43,7 +44,7 @@ namespace seentax
 
             bool operator==(const Wish&) const = default;
         };
-
+        // main switches of SeenTax
         void Run(std::stop_token stop);
         void Switch(const Wish& wish, std::optional<Camera>& camera);
         void UpdateList();

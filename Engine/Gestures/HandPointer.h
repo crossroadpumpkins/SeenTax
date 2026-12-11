@@ -25,6 +25,7 @@ namespace seentax
         ActiveArea area = kDefaultActiveArea;
         std::array<bool, kPinchFingerCount> fingersUsed{};
         bool fistUsed = false;
+        bool precisionMode = false;
     };
 
     PointerSettings PointerSettingsFor(const Settings& settings, Point2 center);
@@ -67,8 +68,10 @@ namespace seentax
         double SquaredPixelDistance(Point2 a, Point2 b) const;
 
         DesktopSize m_desktop;
-        PointFilter m_filter;
+        PointFilter m_filter; // smooths the pointer: steadier in precision mode
+        PointFilter m_motion; // the hand's speed for gestures and prediction: the normal smoothing in both modes
         PrecisionPointer m_precision;
+        bool m_precisionMode = false;
         ActiveArea m_area = kDefaultActiveArea;
         std::array<PinchDetector, kPinchFingerCount> m_pinches;
         PinchFinger m_shownFinger = PinchFinger::Index;

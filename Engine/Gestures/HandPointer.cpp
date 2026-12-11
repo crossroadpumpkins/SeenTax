@@ -12,12 +12,19 @@ namespace seentax
     {
         constexpr OneEuroSettings kCursorSmoothing{ .minCutoffHz = 0.3f, .beta = 10.0f, .velocityCutoffHz = 1.0f };
 
+        // Precision mode, for a hand that shakes (a tremor: 4-6 Hz with Parkinson's disease, up to 12 Hz in others).
+        // Shaking is speed, and speed opens the 1€ filter, so the normal smoothing passes a strong tremor on to the
+        // pointer. Judging the speed over a longer time (velocityCutoffHz) keeps a shake of 4 Hz or more from
+        // counting as speed, while a real move still opens the filter, a little later. Simulated at 30 fps, a 5 Hz
+        // shake of +-38 px leaves +-1.6 px on the pointer instead of +-5.1, for about 10 ms more lag.
+        constexpr OneEuroSettings kSteadySmoothing{ .minCutoffHz = 0.3f, .beta = 10.0f, .velocityCutoffHz = 0.3f };
+
         constexpr float kStillSpeed = 0.05f;
     }
 
     PointerSettings PointerSettingsFor(const Settings& settings, Point2 center)
     {
-        return { ActiveAreaFor(center), FingersUsed(settings.poses), UsesFist(settings.poses) };
+        return { ActiveAreaFor(center), FingersUsed(settings.poses), UsesFist(settings.poses), settings.precisionMode };
     }
 
     bool MakesFrame(const TrackedFrame& tracked)
@@ -27,7 +34,7 @@ namespace seentax
     }
 
     HandPointer::HandPointer(DesktopSize desktop)
-        : m_desktop(desktop), m_filter(kCursorSmoothing)
+        : m_desktop(desktop), m_filter(kCursorSmoothing), m_motion(kCursorSmoothing)
     {
     }
 
@@ -40,18 +47,27 @@ namespace seentax
         if (m_area != settings.area)
         {
             m_filter.Reset();
+            m_motion.Reset();
             m_precision.Reset();
             m_last.reset();
             m_area = settings.area;
+        }
+        if (m_precisionMode != settings.precisionMode)
+        {
+            m_precisionMode = settings.precisionMode;
+            m_filter.UseSettings(m_precisionMode ? kSteadySmoothing : kCursorSmoothing);
         }
 
         const auto anchor = PointerAnchor(tracked.landmarks);
         const auto target = ImageToScreenFraction(anchor, frame.width, frame.height, settings.area, true);
         const auto smoothed = m_filter.Filter(target, frame.capturedAt);
+        m_motion.Filter(target, frame.capturedAt);
         const auto pointer = m_precision.Update(smoothed, frame.capturedAt);
         MeasureJitter(target, smoothed, pointer);
 
-        PointerSample sample{ frame.capturedAt, true, pointer, m_filter.Velocity() };
+        // The speed comes from m_motion, not m_filter: precision mode steadies the pointer without changing the
+        // hand speeds that the gestures (when a pinch may start) and the cursor's prediction were tuned with.
+        PointerSample sample{ frame.capturedAt, true, pointer, m_motion.Velocity() };
         sample.handHeight = anchor.y / static_cast<float>(frame.height);
         sample.activeAreaSize = settings.area.right - settings.area.left;
         const auto& points = tracked.model->landmarks;
@@ -91,6 +107,7 @@ namespace seentax
         m_fist.Reset();
         m_framed = false;
         m_filter.Reset();
+        m_motion.Reset();
         m_precision.Pause();
         m_last.reset();
         return { .capturedAt = at };
@@ -131,7 +148,7 @@ namespace seentax
 
     void HandPointer::MeasureJitter(Point2 raw, Point2 smoothed, Point2 pointer)
     {
-        const auto velocity = m_filter.Velocity();
+        const auto velocity = m_motion.Velocity();
         if (m_last && std::hypot(velocity.x, velocity.y) < kStillSpeed)
         {
             m_rawSquares += SquaredPixelDistance(m_last->raw, raw);

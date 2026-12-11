@@ -4,13 +4,8 @@
 #include "MainWindow.g.cpp"
 #endif
 
-#include <algorithm>
-#include <array>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <format>
-#include <iterator>
 #include <limits>
 #include <span>
 #include <string_view>
@@ -20,9 +15,8 @@
 #include <winrt/Windows.ApplicationModel.h>
 #include <winrt/Windows.Graphics.h>
 
-#include "PreviewMessage.h"
-
-#pragma comment(lib, "user32") // GetDpiForSystem
+#include "Applying.h"
+#include "WindowPlacement.h"
 
 using namespace winrt;
 using namespace Microsoft::UI::Windowing;
@@ -31,135 +25,13 @@ using namespace Microsoft::UI::Xaml::Controls;
 
 namespace
 {
-    using seentax::CalibrationStatus;
-    using seentax::CameraStatus;
     using seentax::Change;
-    using seentax::PointerAction;
-    using seentax::Pose;
     using seentax::Settings;
 
-    // In DIPs (1/96 inch). The height matches the tall title bar (the first row in MainWindow.xaml).
-    constexpr double kEstimatedToolbarWidth = 214;
-    constexpr double kToolbarHeight = 48;
-    constexpr double kScreenMargin = 8;
-
-    constexpr std::array kAllPoses{
-        Pose::Off, Pose::IndexTap, Pose::IndexDoubleTap, Pose::IndexHold, Pose::MiddleTap, Pose::MiddleDoubleTap, Pose::MiddleHold, Pose::Fist,
-    };
-
-    int32_t ToPixels(double dips, double scale)
-    {
-        return static_cast<int32_t>(std::lround(dips * scale));
-    }
-
-    std::vector<Pose> ChoicesFor(PointerAction action)
-    {
-        std::vector<Pose> choices;
-        std::ranges::copy_if(kAllPoses, std::back_inserter(choices), [action](Pose pose) { return seentax::Allows(action, pose); });
-        return choices;
-    }
-
-    hstring PoseLabel(Pose pose)
-    {
-        switch (pose)
-        {
-        case Pose::IndexTap:
-            return L"Index tap";
-        case Pose::IndexDoubleTap:
-            return L"Index double tap";
-        case Pose::IndexHold:
-            return L"Index hold";
-        case Pose::MiddleTap:
-            return L"Middle tap";
-        case Pose::MiddleDoubleTap:
-            return L"Middle double tap";
-        case Pose::MiddleHold:
-            return L"Middle hold";
-        case Pose::Fist:
-            return L"Fist";
-        case Pose::Off:
-            break;
-        }
-        return L"Off";
-    }
-
-    int32_t ChoiceIndex(PointerAction action, Pose pose)
-    {
-        const auto choices = ChoicesFor(action);
-        const auto found = std::ranges::find(choices, pose);
-        return found == choices.end() ? 0 : static_cast<int32_t>(found - choices.begin());
-    }
-
-    Pose ChoiceAt(PointerAction action, int32_t index)
-    {
-        const auto choices = ChoicesFor(action);
-        return index >= 0 && static_cast<std::size_t>(index) < choices.size() ? choices[static_cast<std::size_t>(index)] : Pose::Off;
-    }
-
-    std::wstring StatusLine(seentax::EngineState const& state)
-    {
-        switch (state.cameraStatus)
-        {
-        case CameraStatus::Running:
-            if (state.inferenceText.empty())
-            {
-                return std::format(L"{} \xB7 {:.0f} fps", state.cameraText, state.fps);
-            }
-            return std::format(L"{} \xB7 {:.0f} fps \xB7 {}", state.cameraText, state.fps, state.inferenceText);
-        case CameraStatus::Starting:
-            return L"Starting the camera";
-        case CameraStatus::Failed:
-            return L"The camera didn't start: " + state.cameraText;
-        case CameraStatus::Off:
-            break;
-        }
-        return L"Hand tracking is off";
-    }
-
-    std::wstring CalibrationLine(seentax::EngineState const& state)
-    {
-        switch (state.calibration)
-        {
-        case CalibrationStatus::Running:
-            return std::format(L"Hold your hand still: {}", state.calibrationSecondsLeft);
-        case CalibrationStatus::Done:
-            return L"Pointer recentered";
-        case CalibrationStatus::NoHand:
-            return L"No hand in view, so nothing changed";
-        case CalibrationStatus::None:
-            break;
-        }
-        return {};
-    }
-
-    hstring CameraMessage(seentax::EngineState const& state)
-    {
-        switch (state.cameraStatus)
-        {
-        case CameraStatus::Running:
-            return {};
-        case CameraStatus::Starting:
-            return L"Starting the camera";
-        case CameraStatus::Failed:
-            return L"The camera didn't start";
-        case CameraStatus::Off:
-            break;
-        }
-        return L"Hand tracking is off";
-    }
-
-    class Applying
-    {
-    public:
-        explicit Applying(bool& flag) : m_flag(flag), m_was(std::exchange(flag, true)) {}
-        ~Applying() { m_flag = m_was; }
-        Applying(const Applying&) = delete;
-        Applying& operator=(const Applying&) = delete;
-
-    private:
-        bool& m_flag;
-        bool m_was;
-    };
+    // In DIPs (1/96 inch). The width is a first guess, used until the toolbar has loaded and can be measured.
+    constexpr double kEstimatedToolbarWidth = 302;
+    constexpr double kToolbarHeight = 48; // the Toolbar grid's height in MainWindow.xaml
+    constexpr double kScreenTopMargin = 12; // as far below the top of the screen as Snipping Tool's capture bar
 }
 
 namespace winrt::SeenTax::implementation
@@ -168,31 +40,31 @@ namespace winrt::SeenTax::implementation
     {
         MainWindowT::InitializeComponent();
         SetUpToolbarWindow();
-        FillPoseChoices();
         ListenToControls();
         ConnectToEngine();
     }
 
     void MainWindow::SetUpToolbarWindow()
     {
+        // With the content in the title bar's place, SetTitleBar names the part that moves the window: the grip.
         ExtendsContentIntoTitleBar(true);
-        SetTitleBar(Toolbar());
+        SetTitleBar(DragHandle());
 
         const auto window = AppWindow();
         window.SetIcon(Windows::ApplicationModel::Package::Current().InstalledPath() + L"\\SeenTax.ico");
-        window.TitleBar().PreferredHeightOption(TitleBarHeightOption::Tall);
-        window.TitleBar().PreferredTheme(TitleBarTheme::UseDefaultAppMode);
         if (const auto presenter = window.Presenter().try_as<OverlappedPresenter>())
         {
             presenter.IsMaximizable(false);
             presenter.IsMinimizable(false);
             presenter.IsResizable(false);
             presenter.IsAlwaysOnTop(true);
+            // A border but no title bar, so no caption buttons: the toolbar has a Close button of its own.
+            presenter.SetBorderAndTitleBar(true, false);
         }
 
         m_toolbarWidth = kEstimatedToolbarWidth;
         FitWindowToContent();
-        MoveToBottomLeft();
+        MoveToTopCenter();
         Toolbar().Loaded([this](IInspectable const&, RoutedEventArgs const&) {
             m_toolbarWidth = MeasureToolbarWidth();
             FitWindowToContent();
@@ -207,6 +79,8 @@ namespace winrt::SeenTax::implementation
         return root ? root.RasterizationScale() : GetDpiForSystem() / 96.0;
     }
 
+    // The width the controls need. The line that stands in for them while the Engine is away doesn't count: a
+    // longer one is cut short (CharacterEllipsis) instead.
     double MainWindow::MeasureToolbarWidth()
     {
         const auto message = EngineMissingText();
@@ -217,85 +91,83 @@ namespace winrt::SeenTax::implementation
         return Toolbar().DesiredSize().Width;
     }
 
-    // The toolbar, plus the camera view while it's shown.
+    // The window is the toolbar and nothing else, so its client area gets the toolbar's size. It grows or shrinks
+    // by the same amount on both sides, so a toolbar in the middle of the screen stays there when the measured
+    // width replaces the first guess.
     void MainWindow::FitWindowToContent()
     {
-        double height = kToolbarHeight;
-        if (CameraPanel().Visibility() == Visibility::Visible)
-        {
-            const auto margin = CameraPanel().Margin();
-            const double cameraWidth = m_toolbarWidth - margin.Left - margin.Right;
-            CameraPanel().Width(cameraWidth);
-            CameraPanel().Height(cameraWidth * seentax::kPreviewMaxHeight / seentax::kPreviewMaxWidth);
-            height += margin.Top + CameraPanel().Height() + margin.Bottom;
-        }
-
         const auto window = AppWindow();
         const double scale = Scale();
         const auto position = window.Position();
         const auto size = window.Size();
         const auto client = window.ClientSize();
-        const int32_t newWidth = ToPixels(m_toolbarWidth, scale) + size.Width - client.Width;
-        const int32_t newHeight = ToPixels(height, scale) + size.Height - client.Height;
-        const auto workArea = DisplayArea::GetFromWindowId(window.Id(), DisplayAreaFallback::Nearest).WorkArea();
-        const bool lowOnScreen = position.Y + size.Height / 2 > workArea.Y + workArea.Height / 2;
-        const int32_t lowestTop = workArea.Y + workArea.Height - newHeight;
-        int32_t top = lowOnScreen ? position.Y + size.Height - newHeight : position.Y;
-        top = top > lowestTop ? lowestTop : top;
-        top = top < workArea.Y ? workArea.Y : top;
-        window.MoveAndResize({ position.X, top, newWidth, newHeight });
+        const int32_t width = seentax::ToPixels(m_toolbarWidth, scale) + size.Width - client.Width;
+        const int32_t height = seentax::ToPixels(kToolbarHeight, scale) + size.Height - client.Height;
+        window.MoveAndResize({ position.X + (size.Width - width) / 2, position.Y, width, height });
     }
 
-    void MainWindow::MoveToBottomLeft()
+    // Where Snipping Tool's capture bar is: the top middle of the screen.
+    void MainWindow::MoveToTopCenter()
     {
         const auto window = AppWindow();
         const auto workArea = DisplayArea::GetFromWindowId(window.Id(), DisplayAreaFallback::Primary).WorkArea();
-        const int32_t margin = ToPixels(kScreenMargin, Scale());
-        window.Move({ workArea.X + margin, workArea.Y + workArea.Height - window.Size().Height - margin });
-    }
-
-    void MainWindow::FillPoseChoices()
-    {
-        for (const auto& entry : PoseBoxes())
-        {
-            const auto items = single_threaded_vector<Windows::Foundation::IInspectable>();
-            for (const auto pose : ChoicesFor(entry.action))
-            {
-                items.Append(box_value(PoseLabel(pose)));
-            }
-            entry.box.ItemsSource(items);
-            entry.box.SelectedIndex(ChoiceIndex(entry.action, seentax::kDefaultPoses[static_cast<std::size_t>(entry.action)]));
-        }
+        window.Move({ workArea.X + (workArea.Width - window.Size().Width) / 2,
+                      workArea.Y + seentax::ToPixels(kScreenTopMargin, Scale()) });
     }
 
     void MainWindow::ListenToControls()
     {
-        TrackingSwitch().Toggled([this](IInspectable const&, RoutedEventArgs const&) {
-            if (!m_applying)
-            {
-                Send(Change<&Settings::trackingOn>(TrackingSwitch().IsOn()));
-            }
+        TrackingSelector().SelectionChanged([this](SelectorBar const&, SelectorBarSelectionChangedEventArgs const&) { OnTrackingChosen(); });
+        // Click, not Checked: only the user raises it, so applying the Engine's state doesn't send it back.
+        PrecisionButton().Click([this](IInspectable const&, RoutedEventArgs const&) {
+            Send(Change<&Settings::precisionMode>(unbox_value_or<bool>(PrecisionButton().IsChecked(), false)));
         });
-        for (const auto& entry : PoseBoxes())
+        SettingsButton().Click([this](IInspectable const&, RoutedEventArgs const&) { OpenSettings(); });
+        InstructionsButton().Click([this](IInspectable const&, RoutedEventArgs const&) { OpenInstructions(); });
+        CloseButton().Click([this](IInspectable const&, RoutedEventArgs const&) { Close(); });
+        // The toolbar is the app: closing it closes the other windows too.
+        Closed([this](IInspectable const&, WindowEventArgs const&) {
+            CloseSettings();
+            CloseInstructions();
+        });
+    }
+
+    void MainWindow::OnTrackingChosen()
+    {
+        const auto selected = TrackingSelector().SelectedItem();
+        if (!selected)
         {
-            entry.box.SelectionChanged([this, action = entry.action](IInspectable const&, SelectionChangedEventArgs const&) { OnPoseChanged(action); });
+            // Ctrl+click can unselect the selected segment, but the switch always shows one of its two: the one
+            // from the Engine's last state comes back, once this event is over.
+            DispatcherQueue().TryEnqueue([weak = get_weak()] {
+                if (const auto self = weak.get())
+                {
+                    const seentax::Applying applying(self->m_applying);
+                    self->ShowTracking(!self->m_state || self->m_state->settings.trackingOn);
+                }
+            });
+            return;
         }
-        CameraChoice().SelectionChanged([this](IInspectable const&, SelectionChangedEventArgs const&) {
-            const auto index = CameraChoice().SelectedIndex();
-            if (!m_applying && index >= 0 && static_cast<std::size_t>(index) < m_cameraIds.size())
-            {
-                Send(Change<&Settings::cameraId>(m_cameraIds[static_cast<std::size_t>(index)]));
-            }
-        });
-        DeviceChoice().SelectionChanged([this](IInspectable const&, SelectionChangedEventArgs const&) {
-            const auto index = DeviceChoice().SelectedIndex();
-            if (!m_applying && index >= 0)
-            {
-                Send(Change<&Settings::inferenceDevice>(static_cast<seentax::InferenceDevice>(index)));
-            }
-        });
-        RecalibrateButton().Click([this](IInspectable const&, RoutedEventArgs const&) { Send({ .recalibrate = true }); });
-        CameraButton().Click({ this, &MainWindow::OnCameraClicked });
+        const bool on = selected == TrackingOnItem();
+        MarkSelected(on);
+        if (!m_applying)
+        {
+            Send(Change<&Settings::trackingOn>(on));
+        }
+    }
+
+    void MainWindow::ShowTracking(bool on)
+    {
+        TrackingSelector().SelectedItem(on ? TrackingOnItem() : TrackingOffItem());
+        // Also here: selecting the segment that is already selected raises no SelectionChanged.
+        MarkSelected(on);
+    }
+
+    // The raised tile goes behind the selected segment: the left half of the switch's box for on, the right for off
+    // (MainWindow.xaml says why the tile isn't the segment's own).
+    void MainWindow::MarkSelected(bool on)
+    {
+        Grid::SetColumn(SelectedSegmentTile(), on ? 0 : 1);
     }
 
     // The connection reports from its own thread; the controls may only be changed on the UI thread.
@@ -352,6 +224,23 @@ namespace winrt::SeenTax::implementation
             ApplySettings(*state);
         }
         ShowStatus(*state);
+        OpenRequested(state->open);
+    }
+
+    // The Engine's tray menu asks for these. Each request comes in one message only, whatever its seq.
+    void MainWindow::OpenRequested(seentax::PanelWindow window)
+    {
+        switch (window)
+        {
+        case seentax::PanelWindow::Settings:
+            OpenSettings();
+            break;
+        case seentax::PanelWindow::Instructions:
+            OpenInstructions();
+            break;
+        case seentax::PanelWindow::None:
+            break;
+        }
     }
 
     void MainWindow::ShowConnected(bool connected)
@@ -359,92 +248,125 @@ namespace winrt::SeenTax::implementation
         EngineControls().Opacity(connected ? 1.0 : 0.0);
         EngineControls().IsHitTestVisible(connected);
         EngineMissingText().Visibility(connected ? Visibility::Collapsed : Visibility::Visible);
-        for (const Control& control : { Control(TrackingSwitch()), Control(CameraButton()), Control(CameraChoice()), Control(DeviceChoice()) })
-        {
-            control.IsEnabled(connected);
-        }
-        for (const auto& entry : PoseBoxes())
-        {
-            entry.box.IsEnabled(connected);
-        }
-        Toolbar().RecomputeDragRegions();
+        TrackingSelector().IsEnabled(connected);
+        PrecisionButton().IsEnabled(connected);
         if (!connected)
         {
-            RecalibrateButton().IsEnabled(false);
-            CalibrationText().Visibility(Visibility::Collapsed);
-            StatusText().Text(L"Engine not running");
-            if (CameraPanel().Visibility() == Visibility::Visible)
-            {
-                ShowCamera(false);
-            }
+            EnableWindowButtons(false); // no Engine, no hand tracking; once connected, ApplySettings says
         }
+        if (m_settings)
+        {
+            m_settings->ShowConnected(connected);
+        }
+        if (m_instructions)
+        {
+            m_instructions->ShowConnected(connected);
+        }
+    }
+
+    // Settings and How to use SeenTax open only while hand tracking is on, as the Engine reports it, not as the
+    // switch shows a change still on its way. A window that is open already stays usable.
+    void MainWindow::EnableWindowButtons(bool trackingOn)
+    {
+        SettingsButton().IsEnabled(trackingOn);
+        InstructionsButton().IsEnabled(trackingOn);
     }
 
     void MainWindow::ApplySettings(seentax::EngineState const& state)
     {
-        const Applying applying(m_applying);
-        const auto& settings = state.settings;
-        TrackingSwitch().IsOn(settings.trackingOn);
-        DeviceChoice().SelectedIndex(static_cast<int32_t>(settings.inferenceDevice));
-        for (const auto& entry : PoseBoxes())
+        const seentax::Applying applying(m_applying);
+        ShowTracking(state.settings.trackingOn);
+        EnableWindowButtons(state.settings.trackingOn);
+        PrecisionButton().IsChecked(state.settings.precisionMode);
+        if (m_settings)
         {
-            entry.box.SelectedIndex(ChoiceIndex(entry.action, settings.poses[static_cast<std::size_t>(entry.action)]));
+            m_settings->ApplySettings(state);
         }
-        ShowCameraChoices(state.cameras, settings.cameraId);
-    }
-
-    void MainWindow::ShowCameraChoices(std::vector<seentax::CameraInfo> const& cameras, std::wstring const& chosenId)
-    {
-        std::vector<std::wstring> ids{ std::wstring() };
-        for (const auto& camera : cameras)
+        if (m_instructions)
         {
-            ids.push_back(camera.id);
+            m_instructions->ApplySettings(state);
         }
-        if (ids != m_cameraIds)
-        {
-            const auto items = CameraChoice().Items();
-            items.Clear();
-            items.Append(box_value(L"Default camera"));
-            for (const auto& camera : cameras)
-            {
-                items.Append(box_value(hstring(camera.name)));
-            }
-            m_cameraIds = std::move(ids);
-        }
-        const auto chosen = std::ranges::find(m_cameraIds, chosenId);
-        CameraChoice().SelectedIndex(chosen == m_cameraIds.end() ? 0 : static_cast<int32_t>(chosen - m_cameraIds.begin()));
     }
 
     void MainWindow::ShowStatus(seentax::EngineState const& state)
     {
-        StatusText().Text(StatusLine(state));
-        const auto calibration = CalibrationLine(state);
-        CalibrationText().Text(calibration);
-        CalibrationText().Visibility(calibration.empty() ? Visibility::Collapsed : Visibility::Visible);
-        RecalibrateButton().IsEnabled(state.settings.trackingOn && state.cameraStatus == CameraStatus::Running && state.calibration != CalibrationStatus::Running);
-        if (CameraPanel().Visibility() == Visibility::Visible)
+        if (m_settings)
         {
-            CameraPanel().ShowMessage(CameraMessage(state));
+            m_settings->ShowStatus(state);
+        }
+        if (m_instructions)
+        {
+            m_instructions->ShowStatus(state);
         }
     }
 
-    void MainWindow::ShowCamera(bool show)
+    // One settings window at a time: the button brings an open one to the front.
+    void MainWindow::OpenSettings()
     {
-        CameraButton().IsChecked(show);
-        CameraPanel().Visibility(show ? Visibility::Visible : Visibility::Collapsed);
-        if (show)
+        if (!m_settings)
         {
-            CameraPanel().Start();
+            // make_self, not make: it returns the C++ class, whose methods for the toolbar aren't in the IDL.
+            m_settings = make_self<SettingsWindow>();
+            // Weak references back to the toolbar, which already holds the window: a strong one each way
+            // would keep both alive forever.
+            m_settings->SendRequestsTo([weak = get_weak()](seentax::EngineRequest request) {
+                if (const auto self = weak.get())
+                {
+                    self->Send(std::move(request));
+                }
+            });
+            m_settings->Closed([weak = get_weak()](IInspectable const&, WindowEventArgs const&) {
+                if (const auto self = weak.get())
+                {
+                    self->m_settings = nullptr;
+                }
+            });
+
+            m_settings->ShowConnected(m_state.has_value());
             if (m_state)
             {
-                CameraPanel().ShowMessage(CameraMessage(*m_state));
+                m_settings->ApplySettings(*m_state);
+                m_settings->ShowStatus(*m_state);
             }
         }
-        else
+        m_settings->BringToFront();
+    }
+
+    void MainWindow::CloseSettings()
+    {
+        if (const auto settings = std::exchange(m_settings, nullptr))
         {
-            CameraPanel().Stop();
+            settings->Close();
         }
-        FitWindowToContent();
+    }
+
+    void MainWindow::OpenInstructions()
+    {
+        if (!m_instructions)
+        {
+            m_instructions = make_self<InstructionsWindow>();
+            m_instructions->Closed([weak = get_weak()](IInspectable const&, WindowEventArgs const&) {
+                if (const auto self = weak.get())
+                {
+                    self->m_instructions = nullptr;
+                }
+            });
+            m_instructions->ShowConnected(m_state.has_value());
+            if (m_state)
+            {
+                m_instructions->ApplySettings(*m_state);
+                m_instructions->ShowStatus(*m_state);
+            }
+        }
+        m_instructions->BringToFront();
+    }
+
+    void MainWindow::CloseInstructions()
+    {
+        if (const auto instructions = std::exchange(m_instructions, nullptr))
+        {
+            instructions->Close();
+        }
     }
 
     void MainWindow::Send(seentax::EngineRequest request)
@@ -459,53 +381,5 @@ namespace winrt::SeenTax::implementation
         {
             m_sentSeq = request.seq;
         }
-    }
-
-    std::array<MainWindow::PoseBox, 5> MainWindow::PoseBoxes()
-    {
-        return { { { PointerAction::LeftClick, LeftClickPose() },
-                   { PointerAction::RightClick, RightClickPose() },
-                   { PointerAction::DoubleClick, DoubleClickPose() },
-                   { PointerAction::PressAndHold, HoldPose() },
-                   { PointerAction::Scroll, ScrollPose() } } };
-    }
-
-    seentax::PoseBindings MainWindow::ChosenPoses()
-    {
-        auto poses = m_state ? m_state->settings.poses : seentax::kDefaultPoses;
-        for (const auto& entry : PoseBoxes())
-        {
-            poses[static_cast<std::size_t>(entry.action)] = ChoiceAt(entry.action, entry.box.SelectedIndex());
-        }
-        return poses;
-    }
-
-    void MainWindow::OnPoseChanged(PointerAction action)
-    {
-        if (m_applying)
-        {
-            return;
-        }
-        auto poses = ChosenPoses();
-        const auto chosen = poses[static_cast<std::size_t>(action)];
-        if (chosen != Pose::Off)
-        {
-            const Applying applying(m_applying);
-            for (const auto& entry : PoseBoxes())
-            {
-                auto& pose = poses[static_cast<std::size_t>(entry.action)];
-                if (entry.action != action && pose == chosen)
-                {
-                    pose = Pose::Off;
-                    entry.box.SelectedIndex(0);
-                }
-            }
-        }
-        Send(Change<&Settings::poses>(poses));
-    }
-
-    void MainWindow::OnCameraClicked(IInspectable const&, RoutedEventArgs const&)
-    {
-        ShowCamera(unbox_value_or<bool>(CameraButton().IsChecked(), false));
     }
 }

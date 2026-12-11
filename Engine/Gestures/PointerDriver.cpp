@@ -17,8 +17,8 @@ namespace seentax
         constexpr auto kIdleWait = std::chrono::milliseconds(500);
     }
 
-    PointerDriver::PointerDriver(CommandExecutor& executor)
-        : m_executor(executor), m_refreshRateHz(MainDisplayRefreshRate()), m_thread([this](std::stop_token stop) { Run(stop); })
+    PointerDriver::PointerDriver(CommandExecutor& executor, ScreenHints& hints)
+        : m_executor(executor), m_hints(hints), m_refreshRateHz(MainDisplayRefreshRate()), m_thread([this](std::stop_token stop) { Run(stop); })
     {
     }
 
@@ -46,7 +46,9 @@ namespace seentax
                     sample = m_samples.WaitAndTake(stop, kIdleWait);
                     clock.Restart();
                 }
-                const bool moved = Execute(m_controller.Update(sample, Clock::now()));
+                const auto command = m_controller.Update(sample, Clock::now());
+                const bool moved = Execute(command);
+                ShowLabel(command.event);
                 if (m_controller.FollowsMovingHand())
                 {
                     ++m_movingUpdates;
@@ -59,11 +61,13 @@ namespace seentax
             Log("Error in the cursor thread: {}", error.what());
         }
         m_executor.ReleaseButtons(); // never leave the button down
+        m_ongoing = OngoingGesture::None;
+        m_hints.HideLabel();
     }
 
     bool PointerDriver::Execute(const PointerCommand& command)
     {
-        // Logged first: the executor's own log lines (a window it couldn't close, ...) then follow the gesture's.
+        // Logged first: the executor's own log lines (a window it couldn't minimize, ...) then follow the gesture's.
         if (command.event != GestureEvent::None)
         {
             Report(command);
@@ -86,5 +90,31 @@ namespace seentax
             line += " (dry run: not sent)";
         }
         Log("{}", line);
+    }
+
+    // The label next to the pointer. Holding, dragging and scrolling come from the controller's state rather than
+    // its events, so a label can't be left behind by an event that never came; a click shows for a moment.
+    void PointerDriver::ShowLabel(GestureEvent event)
+    {
+        const auto ongoing = m_controller.Ongoing();
+        if (m_ongoing.exchange(ongoing) != ongoing)
+        {
+            if (ongoing == OngoingGesture::None)
+            {
+                m_hints.HideLabel();
+            }
+            else
+            {
+                m_hints.ShowLabel(LabelFor(ongoing), std::nullopt);
+            }
+        }
+        if (event == GestureEvent::Screenshot)
+        {
+            m_hints.HideLabel(); // so it's not in the picture
+        }
+        else if (const auto text = LabelFor(event); !text.empty())
+        {
+            m_hints.ShowLabel(text, kClickLabelTime);
+        }
     }
 }

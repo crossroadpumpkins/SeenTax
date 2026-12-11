@@ -57,8 +57,17 @@ namespace seentax
         NoHand,
     };
 
+    // A Control Panel window that the Engine's tray menu asks for.
+    enum class PanelWindow : std::uint8_t
+    {
+        None,
+        Settings,
+        Instructions,
+    };
+
     inline constexpr std::array<std::string_view, 4> kCameraStatusNames{ "off", "starting", "running", "failed" };
     inline constexpr std::array<std::string_view, 4> kCalibrationStatusNames{ "none", "running", "done", "noHand" };
+    inline constexpr std::array<std::string_view, 3> kPanelWindowNames{ "none", "settings", "instructions" };
 
     struct EngineState
     {
@@ -71,6 +80,9 @@ namespace seentax
         CalibrationStatus calibration = CalibrationStatus::None;
         int calibrationSecondsLeft = 0;
         std::wstring inferenceText;
+        bool shortcutTaken = false; // another app holds settings.trackingShortcut, so it does nothing
+        // A request rather than state: it comes in one message only, and the Control Panel opens the window then.
+        PanelWindow open = PanelWindow::None;
     };
 
     // Control Panel -> Engine: changes only the settings marked in `changed`. Build one with Change<&Settings::x>(value).
@@ -400,6 +412,11 @@ namespace seentax
         SetName(object, L"calibration", state.calibration, kCalibrationStatusNames);
         SetNumber(object, L"calibrationSecondsLeft", state.calibrationSecondsLeft);
         SetString(object, L"inferenceText", state.inferenceText);
+        SetBoolean(object, L"shortcutTaken", state.shortcutTaken);
+        if (state.open != PanelWindow::None)
+        {
+            SetName(object, L"open", state.open, kPanelWindowNames);
+        }
         return winrt::to_string(object.Stringify());
     }
 
@@ -440,6 +457,8 @@ namespace seentax
         state.calibration = NamedAt<CalibrationStatus>(*object, L"calibration", kCalibrationStatusNames).value_or(CalibrationStatus::None);
         state.calibrationSecondsLeft = ClampedInt(NumberAt(*object, L"calibrationSecondsLeft").value_or(0.0), 0, 60);
         state.inferenceText = StringAt(*object, L"inferenceText").value_or(std::wstring());
+        state.shortcutTaken = BooleanAt(*object, L"shortcutTaken").value_or(false);
+        state.open = NamedAt<PanelWindow>(*object, L"open", kPanelWindowNames).value_or(PanelWindow::None);
         return state;
     }
 

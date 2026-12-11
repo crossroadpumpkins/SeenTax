@@ -1,0 +1,43 @@
+SeenTax test results
+====================
+
+Results from simulations and tests of the real pointer code, unless a line says it comes from the
+log of a live session. Model inference times are in README.md, under Performance.
+
+
+Gliding between camera frames
+-----------------------------
+Glide and kGlideFrames in Shared\PointerController.h/.cpp.
+
+Simulation: 30 fps camera, 144 Hz display.
+- Without gliding, the cursor stood still on 79% of display refreshes. With gliding: 0-1%.
+- Cost: about 15-20 ms of added delay.
+
+
+Pinch release rule
+------------------
+kPartlyOpenRise, kPartlyOpenFor, kGripFollowing and kPinchSmoothing in Shared\PointerController.h.
+
+What led to it, from logs of live sessions:
+- 2026-11-17: with only the fixed PinchDetector::kReleaseAbove line, a drag the user didn't mean
+  went on for 7.5 s after the fingers opened to 0.36.
+- 2026-11-19: measuring the release from the pinch's tightest value (version 1.9.7.0) let
+  fingertip jitter end holds within a second and turned hold attempts into clicks.
+
+Test of the current rule with pinch noise like the 2026-11-19 log (0.10-0.12 in the
+thumb-to-finger distance divided by hand size), against the rule before it:
+- Hold attempts that became holds: 79-100% (before: 7-21%).
+- Firm holds lasted the whole 60 s test.
+- A click registers 167 ms after the fingers open (before: 100 ms).
+- Double taps at noise 0.10: 84% (before: 89%).
+- Smoothing over 50 ms instead of 70 ms gave faster clicks but fewer light holds, so
+  kPinchSmoothing stays at 70 ms.
+
+
+Values set from logs of live sessions
+-------------------------------------
+- kTooCloseAbove (Shared\HandRegion.h), raised from 0.70 to 0.90: on 2026-11-17, hands at
+  0.74-0.87 of the picture height were tracked 99% sure while the pointer stood frozen.
+- PinchDetector::kFramesToRelease (Shared\Pinch.h) and FistDetector::kFramesToOpen
+  (Shared\Fist.h): on 2026-11-17, one noisy frame split a pinch into a double click, so a pinch
+  and the fist end only after that many frames in a row past their line.

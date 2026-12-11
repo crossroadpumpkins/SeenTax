@@ -10,7 +10,7 @@
 namespace seentax
 {
     // Carries out InputCommands with the real mouse and keyboard: SendInput moves, clicks and scrolls, and
-    // SystemActions closes windows and takes screenshots. It doesn't know which gesture asked, so any gesture
+    // SystemActions minimizes windows and takes screenshots. It doesn't know which gesture asked, so any gesture
     // pipeline can drive it. Call Execute from one thread at a time.
     class CommandExecutor
     {
@@ -34,7 +34,7 @@ namespace seentax
             int rightClicks = 0;
             int doubleClicks = 0;
             int holds = 0;
-            int windowsClosed = 0;
+            int windowsMinimized = 0;
             int screenshots = 0;
             int wheelNotches = 0;
         };
@@ -45,7 +45,7 @@ namespace seentax
         void Apply(ButtonAction button);
         void Scroll(int wheelNotches);
         void Perform(SystemAction action);
-        void CloseFocused();
+        void MinimizeFocused();
         void Screenshot();
 
         const bool m_dryRun;
@@ -57,7 +57,7 @@ namespace seentax
         std::atomic<int> m_rightClicks{ 0 };
         std::atomic<int> m_doubleClicks{ 0 };
         std::atomic<int> m_holds{ 0 };
-        std::atomic<int> m_windowsClosed{ 0 };
+        std::atomic<int> m_windowsMinimized{ 0 };
         std::atomic<int> m_screenshots{ 0 };
         std::atomic<int> m_wheelNotches{ 0 };
     };

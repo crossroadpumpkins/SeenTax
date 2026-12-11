@@ -75,7 +75,16 @@
     <ClInclude Include="HandCheck.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="HandView.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Shortcut.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="RecentRatios.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="RealMouseFilter.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>

@@ -160,6 +160,8 @@
     <ClInclude Include="framework.h" />
     <ClInclude Include="HandLandmarks.h" />
     <ClInclude Include="HandRegion.h" />
+    <ClInclude Include="HandView.h" />
+    <ClInclude Include="Shortcut.h" />
     <ClInclude Include="ImagePreprocessing.h" />
     <ClInclude Include="InputCommand.h" />
     <ClInclude Include="LatestValue.h" />
@@ -169,6 +171,7 @@
     <ClInclude Include="Pinch.h" />
     <ClInclude Include="PointerController.h" />
     <ClInclude Include="PreviewMessage.h" />
+    <ClInclude Include="RealMouseFilter.h" />
     <ClInclude Include="RecentRatios.h" />
     <ClInclude Include="Settings.h" />
     <ClInclude Include="pch.h" />
