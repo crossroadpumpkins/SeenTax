@@ -119,12 +119,12 @@ namespace seentax
         return SendMouseInput(MOUSEEVENTF_LEFTUP, 0, 0);
     }
 
-    bool TurnWheel(int notches)
+    bool TurnWheel(int delta)
     {
         INPUT input{};
         input.type = INPUT_MOUSE;
         input.mi.dwFlags = MOUSEEVENTF_WHEEL;
-        input.mi.mouseData = static_cast<DWORD>(notches * WHEEL_DELTA);
+        input.mi.mouseData = static_cast<DWORD>(delta);
         return SendInput(1, &input, sizeof(input)) == 1;
     }
 }

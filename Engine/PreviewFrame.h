@@ -13,7 +13,6 @@ namespace seentax
 {
     class GesturePipeline;
 
-    // What the kernel adds to the camera view; the gesture pipeline fills in its own part.
     struct PreviewStatus
     {
         double fps = 0.0;
@@ -23,6 +22,5 @@ namespace seentax
         HandDistance distance = HandDistance::Unknown;
     };
 
-    std::optional<std::vector<std::uint8_t>> MakePreview(const CameraFrame& frame, const TrackedFrame& tracked, const PreviewStatus& status,
-                                                         const GesturePipeline& gestures);
+    std::optional<std::vector<std::uint8_t>> MakePreview(const CameraFrame& frame, const TrackedFrame& tracked, const PreviewStatus& status, const GesturePipeline& gestures);
 }

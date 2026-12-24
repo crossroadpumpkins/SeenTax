@@ -11,13 +11,12 @@ Everything runs on your computer. SeenTax doesn't save camera images or send the
 | Move the hand | Move the pointer |
 | Tap thumb and index finger | Left click |
 | Tap thumb and index finger twice | Double click |
-| Tap thumb and middle finger | Right click |
-| Hold thumb and index finger | Press and hold, to select text or move and resize windows |
-| Hold thumb and middle finger, move up or down | Scroll |
+| Pinch thumb and index finger and move the hand up or down at once | Scroll, with the page following the hand like on a phone |
+| Pinch, keep the hand still for a moment, then let go | Right click |
+| Pinch, keep the hand still for a moment, then move | Press and hold, to select text or move and resize windows |
 | Close and open the fist | Minimize the active window |
-| Frame the screen with both hands | Take a screenshot |
 
-You can change which pinch does each click, hold and scroll in Settings.
+Every gesture uses the thumb and index finger, and the pinch rules follow a Windows touchscreen. You can turn each one off in Settings.
 
 ## Features
 
@@ -26,7 +25,6 @@ You can change which pinch does each click, hold and scroll in Settings.
 - Slow, careful moves are scaled down, which makes small buttons easier to hit.
 - Either hand can point. When you switch hands, the pointer carries on from where it is.
 - A new hand has to be seen over several frames before SeenTax follows it. The pointer stops while the hand is too close to or too far from the camera.
-- The pointer also stops while your hand is busy: turned sideways, or partly out of the picture, as when you pick up a cup.
 - The mouse and trackpad turn off while SeenTax follows your hand, so the two don't fight over the pointer.
 
 ## Settings
@@ -37,7 +35,7 @@ Besides the gestures, Settings lets you:
 - turn hand tracking off after 5, 10 or 30 minutes with no hand in view, which also turns the camera off;
 - change the keyboard shortcut that turns hand tracking on and off from any app (Ctrl+Alt+H by default);
 - start SeenTax in the notification area when you sign in to Windows;
-- turn off the busy-hand check, or keep the mouse and trackpad working while a hand is followed;
+- keep the mouse and trackpad working while a hand is followed;
 - recenter the pointer on where your hand is.
 
 ## Requirements

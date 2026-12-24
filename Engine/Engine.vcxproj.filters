@@ -75,7 +75,7 @@
     <ClCompile Include="Kernel\PalmDetectorModel.cpp">
       <Filter>Kernel</Filter>
     </ClCompile>
-    <ClCompile Include="Kernel\RealMouseBlocker.cpp">
+    <ClCompile Include="Kernel\HandOnlyMode.cpp">
       <Filter>Kernel</Filter>
     </ClCompile>
     <ClCompile Include="Kernel\ScreenHints.cpp">
@@ -176,7 +176,7 @@
     <ClInclude Include="Kernel\PalmDetectorModel.h">
       <Filter>Kernel</Filter>
     </ClInclude>
-    <ClInclude Include="Kernel\RealMouseBlocker.h">
+    <ClInclude Include="Kernel\HandOnlyMode.h">
       <Filter>Kernel</Filter>
     </ClInclude>
     <ClInclude Include="Kernel\ScreenHints.h">

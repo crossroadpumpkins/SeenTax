@@ -1,9 +1,6 @@
 #pragma once
 
-#include <array>
 #include <chrono>
-#include <cstddef>
-#include <cstdint>
 #include <optional>
 #include <string_view>
 
@@ -12,44 +9,18 @@
 
 namespace seentax
 {
-    enum class PinchFinger : std::uint8_t
-    {
-        Index,
-        Middle,
-    };
+    float FingerGap(const HandLandmarks& landmarks);
 
-    inline constexpr std::size_t kPinchFingerCount = 2;
-    inline constexpr std::array<PinchFinger, kPinchFingerCount> kPinchFingers{ PinchFinger::Index, PinchFinger::Middle };
-
-    constexpr std::size_t SlotOf(PinchFinger finger)
-    {
-        return static_cast<std::size_t>(finger);
-    }
-
-    constexpr HandJoint TipOf(PinchFinger finger)
-    {
-        return finger == PinchFinger::Middle ? HandJoint::MiddleTip : HandJoint::IndexTip;
-    }
-
-    constexpr std::string_view Describe(PinchFinger finger)
-    {
-        return finger == PinchFinger::Middle ? "middle" : "index";
-    }
-
-    float FingerGap(const HandLandmarks& landmarks, PinchFinger finger = PinchFinger::Index);
-
-    // Wrist to the middle finger's knuckle, in the landmarks' own units.
     float HandSize(const HandLandmarks& landmarks);
 
-    // FingerGap / HandSize for one frame: about 0.15 with the fingertips touching, 0.4 and up apart.
-    float PinchRatio(const HandLandmarks& landmarks, PinchFinger finger = PinchFinger::Index);
+    // FingerGap / HandSize: about 0.15 touching, 0.4 and up apart.
+    float PinchRatio(const HandLandmarks& landmarks);
 
-    // Why the fingers came close but no pinch started.
     enum class PinchBlocker
     {
         None,
         UnsureTracking,
-        ClosedTooSlowly, // drifted together instead of tapping
+        ClosedTooSlowly,
     };
 
     constexpr std::string_view Describe(PinchBlocker blocker)
@@ -66,9 +37,7 @@ namespace seentax
         return "";
     }
 
-    // Decides frame by frame whether the hand pinches. The ratio is the median of the last three frames
-    // over a hand size averaged across half a second, so one bad frame can't start or end a pinch. A pinch
-    // must close quickly (a tap, not fingers drifting together) and ends once the fingers clearly open.
+    // Median of three frames over a half-second hand size: one bad frame can't flip a pinch.
     class PinchDetector
     {
     public:
@@ -81,12 +50,11 @@ namespace seentax
         static constexpr float kMinPresence = 0.8f; // as in the model's reference code (OpenCV Model Zoo)
         static constexpr std::chrono::milliseconds kHandSizeTimeConstant{ 500 };
 
-        // Feeds one frame's FingerGap and HandSize (same units); returns whether the hand pinches.
         bool Update(float fingerGap, float handSize, float handPresence, std::chrono::steady_clock::time_point time);
 
         bool Pinched() const { return m_pinched; }
-        float Ratio() const { return m_ratio; } // the smoothed ratio the decisions use
-        // The ratio that flips the state next: below it a pinch can start; while pinched, above it the pinch ends.
+        float Ratio() const { return m_ratio; }
+        // The ratio that flips the state: below it a pinch starts, above it a pinch ends.
         float Threshold() const;
         PinchBlocker Blocker() const { return m_blocker; }
 

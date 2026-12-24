@@ -24,8 +24,7 @@ namespace seentax
         std::string_view stopped;
     };
 
-    // The Engine's end of a message-mode named pipe that one client at a time connects to. Every wait
-    // also ends once Cancel() is called, so the thread using the pipe can always be stopped.
+    // Every wait also ends on Cancel(), so the thread using the pipe can always be stopped.
     class ServerPipe
     {
     public:
@@ -41,7 +40,6 @@ namespace seentax
         bool Send(std::span<const std::byte> message);
         void Disconnect();
 
-        // The connected client's process ID, or 0.
         DWORD ClientProcessId() const;
 
         void ServeClients(std::stop_token stop, const ConnectionLog& log, const std::function<void()>& serveClient);

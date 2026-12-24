@@ -23,7 +23,6 @@ namespace seentax
         return result.handedness > 0.5f ? Hand::Right : Hand::Left;
     }
 
-    // MediaPipe's hand landmark model (hand_landmark_lite).
     class HandLandmarkModel
     {
     public:
@@ -34,6 +33,7 @@ namespace seentax
 
         void UseDevice(InferenceDevice device) { m_model.UseDevice(device); }
         const std::string& DeviceName() const { return m_model.DeviceName(); }
+        bool UsesGpu() const { return m_model.UsesGpu(); }
         std::string Signature() const { return m_model.Signature(); }
 
         HandLandmarkResult Run(std::span<float> inputTensor);

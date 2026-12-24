@@ -24,7 +24,6 @@ namespace seentax
 
     std::optional<Point2> CursorPosition(DesktopSize desktop);
 
-    // False if Windows rejected the input.
     bool MoveCursorTo(Point2 desktopFraction);
 
     // Press and release together, so a click can never leave a button stuck down.
@@ -36,5 +35,5 @@ namespace seentax
     bool PressLeftButton();
     bool ReleaseLeftButton();
 
-    bool TurnWheel(int notches);
+    bool TurnWheel(int delta);
 }

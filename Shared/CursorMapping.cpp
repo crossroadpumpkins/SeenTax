@@ -6,11 +6,18 @@
 
 namespace seentax
 {
+    namespace
+    {
+        // A hand too big for the room left gets the middle: std::clamp needs low <= high.
+        float ClampOrMiddle(float value, float low, float high)
+        {
+            return low <= high ? std::clamp(value, low, high) : (low + high) / 2.0f;
+        }
+    }
+
     ActiveArea ActiveAreaFor(Point2 center)
     {
-        const float defaultSize = kDefaultActiveArea.right - kDefaultActiveArea.left;
-        const float size = std::min(defaultSize * 100.0f / static_cast<float>(kPointerSpeedPercent), 1.0f);
-        const float half = size / 2.0f;
+        const float half = kActiveAreaSize / 2.0f;
         const float x = std::clamp(center.x, half, 1.0f - half);
         const float y = std::clamp(center.y, half, 1.0f - half);
         return { x - half, y - half, x + half, y + half };
@@ -27,6 +34,29 @@ namespace seentax
         }
         const auto count = static_cast<float>(kKnuckles.size());
         return { sum.x / count, sum.y / count };
+    }
+
+    HandReach ReachPastAnchor(std::span<const Point2, kLandmarkCount> landmarks, int imageWidth, int imageHeight)
+    {
+        const Point2 anchor = PointerAnchor(landmarks);
+        HandReach pixels;
+        for (const auto& point : landmarks)
+        {
+            pixels.left = std::max(pixels.left, anchor.x - point.x);
+            pixels.top = std::max(pixels.top, anchor.y - point.y);
+            pixels.right = std::max(pixels.right, point.x - anchor.x);
+            pixels.bottom = std::max(pixels.bottom, point.y - anchor.y);
+        }
+        const auto width = static_cast<float>(imageWidth);
+        const auto height = static_cast<float>(imageHeight);
+        return { pixels.left / width, pixels.top / height, pixels.right / width, pixels.bottom / height };
+    }
+
+    Point2 KeepHandInPicture(Point2 areaCenter, const HandReach& reach)
+    {
+        const float half = kActiveAreaSize / 2.0f;
+        return { ClampOrMiddle(areaCenter.x, half + reach.left, 1.0f - half - reach.right),
+                 ClampOrMiddle(areaCenter.y, half + reach.top, 1.0f - half - reach.bottom) };
     }
 
     Point2 ImageToAreaFraction(Point2 imagePoint, int imageWidth, int imageHeight, const ActiveArea& area, bool mirror)

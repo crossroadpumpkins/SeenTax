@@ -6,13 +6,11 @@
   <ItemGroup>
     <Page Include="MainWindow.xaml" />
     <Page Include="CameraView.xaml" />
-    <Page Include="SettingsWindow.xaml" />
     <Page Include="InstructionsWindow.xaml" />
   </ItemGroup>
   <ItemGroup>
     <Midl Include="MainWindow.idl" />
     <Midl Include="CameraView.idl" />
-    <Midl Include="SettingsWindow.idl" />
     <Midl Include="InstructionsWindow.idl" />
   </ItemGroup>
   <ItemGroup>

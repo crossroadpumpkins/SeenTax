@@ -7,9 +7,9 @@
 
 namespace seentax
 {
-    float FingerGap(const HandLandmarks& landmarks, PinchFinger finger)
+    float FingerGap(const HandLandmarks& landmarks)
     {
-        return JointDistance(landmarks, HandJoint::ThumbTip, TipOf(finger));
+        return JointDistance(landmarks, HandJoint::ThumbTip, HandJoint::IndexTip);
     }
 
     float HandSize(const HandLandmarks& landmarks)
@@ -17,10 +17,10 @@ namespace seentax
         return JointDistance(landmarks, HandJoint::Wrist, HandJoint::MiddleMcp);
     }
 
-    float PinchRatio(const HandLandmarks& landmarks, PinchFinger finger)
+    float PinchRatio(const HandLandmarks& landmarks)
     {
         const float handSize = HandSize(landmarks);
-        return handSize > 0.0f ? FingerGap(landmarks, finger) / handSize : std::numeric_limits<float>::infinity();
+        return handSize > 0.0f ? FingerGap(landmarks) / handSize : std::numeric_limits<float>::infinity();
     }
 
     bool PinchDetector::Update(float fingerGap, float handSize, float handPresence, Time time)

@@ -9,8 +9,7 @@
 
 namespace seentax
 {
-    // A one-slot mailbox between threads that keeps only the newest value, so a reader that falls
-    // behind skips stale values instead of working through a backlog.
+    // Newest value only: a slow reader skips stale ones instead of facing a backlog.
     template <typename T>
     class LatestValue
     {

@@ -14,13 +14,7 @@
 
 namespace seentax
 {
-    // What the Engine shows on top of everything: a label next to the pointer while a gesture acts on it
-    // ("Clicking", "Scrolling"), and a dimmed screen that says Move back or Move closer while the hand is too
-    // close to the camera or too far from it. Nothing in it takes a click or the focus.
-    //
-    // Create it on the thread that runs the message loop: its windows live there. The Show and Hide calls are
-    // safe from any thread; they only leave a request and post a message, so the tracking and cursor threads
-    // never wait for the screen.
+    // Create it on the message loop's thread; Show and Hide work from any thread.
     class ScreenHints
     {
     public:
@@ -33,18 +27,17 @@ namespace seentax
         void ShowLabel(std::wstring_view text, std::optional<std::chrono::milliseconds> duration);
         void HideLabel();
 
-        // Call it for every camera frame: only a change does anything. Unknown (no hand) undims after a moment.
+        // Call it every frame: only a change does anything; Unknown undims after a moment.
         void ShowDistance(HandDistance distance);
 
     private:
         struct LabelRequest
         {
-            std::wstring text; // empty: hide
+            std::wstring text;
             std::optional<Clock::time_point> until;
             std::uint64_t number = 0;
         };
 
-        // An opacity from 0 to 1 that eases to `to` over kFadeTime.
         struct Fade
         {
             float from = 0.0f;

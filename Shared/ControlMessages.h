@@ -18,18 +18,15 @@
 
 #include "Settings.h"
 
-// The messages between the Engine and the Control Panel. Header-only on purpose: the two apps build with
-// different C++/WinRT versions, so WinRT code compiled once into Shared.lib would clash with one of them.
+// Header-only: the apps use different C++/WinRT versions, so a Shared.lib would clash.
 namespace seentax
 {
-    // The Engine serves this pipe and the Control Panel stays connected to it while both run. Pipe names
-    // are machine-wide, so the Windows session is part of the name.
+    // Pipe names are machine-wide, so the Windows session is part of the name.
     inline std::wstring ControlPipeName(std::uint32_t sessionId)
     {
         return std::format(L"\\\\.\\pipe\\SeenTax.Engine.{}", sessionId);
     }
 
-    // Each pipe message is one JSON object in UTF-8.
     inline constexpr std::size_t kMaxMessageBytes = 16384;
     inline constexpr std::size_t kMaxCameras = 16;
 
@@ -57,17 +54,15 @@ namespace seentax
         NoHand,
     };
 
-    // A Control Panel window that the Engine's tray menu asks for.
     enum class PanelWindow : std::uint8_t
     {
         None,
         Settings,
-        Instructions,
     };
 
     inline constexpr std::array<std::string_view, 4> kCameraStatusNames{ "off", "starting", "running", "failed" };
     inline constexpr std::array<std::string_view, 4> kCalibrationStatusNames{ "none", "running", "done", "noHand" };
-    inline constexpr std::array<std::string_view, 3> kPanelWindowNames{ "none", "settings", "instructions" };
+    inline constexpr std::array<std::string_view, 2> kPanelWindowNames{ "none", "settings" };
 
     struct EngineState
     {
@@ -81,15 +76,14 @@ namespace seentax
         int calibrationSecondsLeft = 0;
         std::wstring inferenceText;
         bool shortcutTaken = false; // another app holds settings.trackingShortcut, so it does nothing
-        // A request rather than state: it comes in one message only, and the Control Panel opens the window then.
+        // A request, not state: sent in one message only.
         PanelWindow open = PanelWindow::None;
     };
 
-    // Control Panel -> Engine: changes only the settings marked in `changed`. Build one with Change<&Settings::x>(value).
     struct EngineRequest
     {
         std::uint64_t seq = 0;
-        Settings values;                                // the new value of each changed setting; the rest is unused
+        Settings values;
         std::array<bool, kSettingFieldCount> changed{}; // by place in kSettingFields
         bool recalibrate = false;
 
@@ -105,7 +99,6 @@ namespace seentax
         bool ChangesSettings() const { return std::ranges::any_of(changed, [](bool isChanged) { return isChanged; }); }
     };
 
-    // A request that changes one setting, for example Change<&Settings::trackingOn>(false).
     template <auto Member>
     EngineRequest Change(const typename SettingField<Member>::Type& value)
     {
@@ -269,7 +262,7 @@ namespace seentax
         template <typename>
         inline constexpr bool kNoJsonForm = false;
 
-        // How each type a setting can have looks in JSON. A setting of a new type needs a case here and in ReadValue.
+        // JSON form of each setting type; a new type needs a case here and in ReadValue.
         template <typename T>
         void WriteValue(JsonObject& object, std::wstring_view key, const T& value)
         {
@@ -299,7 +292,6 @@ namespace seentax
             }
         }
 
-        // Nullopt if the key is missing or holds something else.
         template <typename T>
         std::optional<T> ReadValue(const JsonObject& object, std::wstring_view key)
         {
@@ -329,7 +321,6 @@ namespace seentax
             }
         }
 
-        // Writes the settings that wanted(index) picks, by their place in kSettingFields.
         template <typename Wanted>
         void WriteSettingFields(JsonObject& object, const Settings& values, Wanted wanted)
         {
@@ -342,8 +333,7 @@ namespace seentax
             });
         }
 
-        // Reads the settings `object` has into `values` and returns which ones it had. A request from the
-        // Control Panel can't change the settings that only the Engine changes.
+        // A Control Panel request can't change the settings that only the Engine changes.
         inline std::array<bool, kSettingFieldCount> ReadSettingFields(const JsonObject& object, Settings& values, bool isRequest)
         {
             std::array<bool, kSettingFieldCount> found{};

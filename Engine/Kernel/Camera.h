@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -34,6 +35,8 @@ namespace seentax
     {
     public:
         using FrameHandler = std::function<void(CameraFrame&&)>;
+        static constexpr std::chrono::seconds kNoPictureAfter{ 5 };
+
         explicit Camera(FrameHandler onFrame);
         ~Camera();
         Camera(const Camera&) = delete;
@@ -41,6 +44,10 @@ namespace seentax
         winrt::Windows::Foundation::IAsyncAction StartAsync(std::wstring cameraId);
 
         void Stop();
+
+        bool HasPicture() const;
+        // Only meaningful after StartAsync. Empty while the camera works.
+        std::optional<std::string> Problem() const;
 
         const std::string& Description() const { return m_description; }
         const std::wstring& Name() const { return m_name; }

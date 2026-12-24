@@ -13,8 +13,6 @@ namespace seentax
     std::filesystem::path DataFolder();
     std::string WindowsErrorText(const winrt::hresult_error& error);
 
-    // The Engine has no console. Log lines go to %LOCALAPPDATA%\SeenTax\Engine.log (the run before is kept
-    // as Engine.previous.log) and to the debugger, which shows them in Visual Studio's Output window.
     // Safe to call from any thread.
     void StartLog();
     const std::filesystem::path& LogPath();

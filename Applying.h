@@ -4,8 +4,7 @@
 
 namespace seentax
 {
-    // Marks that controls are being set from the Engine's state, so their change events don't send the same
-    // values straight back. Both windows of the Control Panel use it around their ApplySettings.
+    // Stops the controls' change events from sending Engine state straight back.
     class Applying
     {
     public:

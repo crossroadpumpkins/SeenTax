@@ -56,10 +56,6 @@ namespace seentax
         {
             Remember(*sample);
             TrackPinch(*sample);
-            if (m_frame.Update(sample->framed && m_state == State::Following, sample->capturedAt))
-            {
-                return { .event = GestureEvent::Screenshot, .system = SystemAction::Screenshot };
-            }
         }
         if (m_history.empty())
         {
@@ -84,12 +80,11 @@ namespace seentax
         {
         case State::Following:
         {
-            if (m_frame.Framing())
+            if (const auto trigger = StartingTrigger(latest))
             {
-                return {};
+                return Start(*trigger, latest, now);
             }
-            const auto trigger = StartingTrigger(latest);
-            return trigger ? Start(*trigger, latest, now) : Follow(latest, now);
+            return Follow(latest, now);
         }
 
         case State::FirstPinch:
@@ -108,9 +103,12 @@ namespace seentax
             }
             if (m_trigger != Trigger::Fist && MovedAway(latest))
             {
-                return StartHold(true, latest, now);
+                return ActionFor(Gesture::Move) ? StartScroll(now) : StartHold(true, latest, now);
             }
             return elapsed > MaxTapDuration() ? StartHold(false, latest, now) : PointerCommand{};
+
+        case State::LongPress:
+            return WhileLongPressed(latest, now);
 
         case State::WaitingForSecondPinch:
             if (SecondPinchStarted(latest))
@@ -149,6 +147,9 @@ namespace seentax
 
         case State::Scrolling:
             return WhileScrolling(latest, now);
+
+        case State::AfterScroll:
+            return WaitForArea(latest, now);
         }
         return {};
     }
@@ -167,6 +168,8 @@ namespace seentax
     {
         switch (m_state)
         {
+        case State::LongPress:
+            return OngoingGesture::LongPress;
         case State::Holding:
             return OngoingGesture::Holding;
         case State::Dragging:
@@ -208,20 +211,11 @@ namespace seentax
         {
             return Trigger::Fist;
         }
-        std::optional<PinchFinger> closest;
-        for (const auto finger : kPinchFingers)
+        if (sample.pinched && Uses(Trigger::IndexPinch))
         {
-            const auto slot = SlotOf(finger);
-            if (sample.pinched[slot] && Uses(TriggerOf(finger)) && (!closest || sample.pinchRatio[slot] < sample.pinchRatio[SlotOf(*closest)]))
-            {
-                closest = finger;
-            }
+            return Trigger::IndexPinch;
         }
-        if (!closest)
-        {
-            return std::nullopt;
-        }
-        return TriggerOf(*closest);
+        return std::nullopt;
     }
 
     bool PointerController::Uses(Trigger trigger) const
@@ -231,7 +225,7 @@ namespace seentax
 
     bool PointerController::Closed(const PointerSample& sample) const
     {
-        return m_trigger == Trigger::Fist ? sample.fist : sample.pinched[SlotOf(FingerOf(m_trigger))];
+        return m_trigger == Trigger::Fist ? sample.fist : sample.pinched;
     }
 
     bool PointerController::SecondPinchStarted(const PointerSample& sample) const
@@ -241,7 +235,7 @@ namespace seentax
             return true;
         }
         const bool pinchTrigger = m_trigger != Trigger::Fist;
-        return pinchTrigger && sample.handPresent && sample.pinchRatio[SlotOf(FingerOf(m_trigger))] < kSecondPinchBelow;
+        return pinchTrigger && sample.handPresent && sample.pinchRatio < kSecondPinchBelow;
     }
 
     SteadyTime::duration PointerController::DoubleTapWindow() const
@@ -258,7 +252,7 @@ namespace seentax
 
     bool PointerController::HandOpen(const PointerSample& sample)
     {
-        return !sample.fist && std::ranges::none_of(sample.pinched, [](bool pinched) { return pinched; });
+        return !sample.fist && !sample.pinched;
     }
 
     std::chrono::milliseconds PointerController::MaxTapDuration() const
@@ -287,7 +281,7 @@ namespace seentax
             return Ignore(GestureEvent::HandMoving, latest, now);
         }
         m_spot = PositionBefore(latest.capturedAt - kPinchLookBack);
-        m_pinchStart = latest.position;
+        m_pinchStart = latest.hand;
         BeginPinch(latest);
         Enter(State::FirstPinch, now);
         return { m_spot };
@@ -307,22 +301,40 @@ namespace seentax
 
     PointerCommand PointerController::StartHold(bool moved, const PointerSample& latest, SteadyTime now)
     {
-        const auto action = ActionFor(Gesture::Hold);
-        if (action == PointerAction::Scroll)
+        // A still pinch may yet end in a right click, so the button waits to see whether the hand moves.
+        if (!moved && ActionFor(Gesture::Hold))
         {
-            return StartScroll(latest, now);
+            Enter(State::LongPress, now);
+            return { m_spot };
         }
-        if (action == PointerAction::PressAndHold)
-        {
-            Enter(moved ? State::Dragging : State::Holding, now);
-            return { m_spot, ButtonAction::LeftDown, GestureEvent::Hold };
-        }
-        if (!action || moved)
+        return PressButton(moved, latest, now);
+    }
+
+    PointerCommand PointerController::PressButton(bool moved, const PointerSample& latest, SteadyTime now)
+    {
+        if (ActionFor(Gesture::HoldAndMove) != PointerAction::PressAndHold)
         {
             return Ignore(moved ? GestureEvent::HandMoving : GestureEvent::NoAction, latest, now);
         }
-        Enter(State::IgnoringPinch, now);
-        return Click(*action);
+        Enter(moved ? State::Dragging : State::Holding, now);
+        return { m_spot, ButtonAction::LeftDown, GestureEvent::Hold };
+    }
+
+    PointerCommand PointerController::WhileLongPressed(const PointerSample& latest, SteadyTime now)
+    {
+        if (!latest.handPresent)
+        {
+            return Cancel(now);
+        }
+        if (!StillClosed(latest))
+        {
+            return Perform(Gesture::Hold, now);
+        }
+        if (MovedAway(latest))
+        {
+            return PressButton(true, latest, now);
+        }
+        return { m_spot };
     }
 
     PointerCommand PointerController::Click(PointerAction action) const
@@ -368,11 +380,13 @@ namespace seentax
         return { at };
     }
 
-    PointerCommand PointerController::StartScroll(const PointerSample& latest, SteadyTime now)
+    PointerCommand PointerController::StartScroll(SteadyTime now)
     {
         Enter(State::Scrolling, now);
-        m_scrollFrom = latest.handHeight;
-        m_notchesSent = 0;
+        m_wheelSent = 0;
+        m_wheelGoal = 0.0f;
+        m_wheelGlideFrom = 0.0f;
+        m_wheelSample = {};
         return { .moveTo = m_spot, .event = GestureEvent::Scroll };
     }
 
@@ -389,18 +403,48 @@ namespace seentax
         }
         if (!StillPinched())
         {
-            Enter(AfterRelease(), now);
-            return { .event = GestureEvent::LetGo };
+            Enter(State::AfterScroll, now);
+            return { .moveTo = m_spot, .event = GestureEvent::LetGo };
         }
-        const float wanted = (m_scrollFrom - latest.handHeight) * kScrollNotchesPerCameraHeight;
-        const int step = static_cast<int>(std::trunc(wanted - static_cast<float>(m_notchesSent)));
-        m_notchesSent += step;
-        return { .moveTo = m_spot, .wheelNotches = step };
+        return ScrollSmoothly(latest.hand.y, latest, now);
+    }
+
+    // Measured from where the pinch began, so the distance it took to tell a scroll from a tap scrolls too.
+    PointerCommand PointerController::ScrollSmoothly(float handHeight, const PointerSample& latest, SteadyTime now)
+    {
+        if (latest.capturedAt != m_wheelSample)
+        {
+            m_wheelSample = latest.capturedAt;
+            const float wanted = (handHeight - m_pinchStart.y) * kNotchesPerScreen * kWheelNotch;
+            const float slack = kScrollSlack * kWheelNotch;
+            m_wheelGoal = std::clamp(m_wheelGoal, wanted - slack, wanted + slack);
+            m_wheelGlideFrom = static_cast<float>(m_wheelSent);
+            m_wheelGlideStart = now;
+        }
+        const float elapsed = std::chrono::duration<float>(now - m_wheelGlideStart).count();
+        const float progress = std::clamp(elapsed / (kGlideFrames * m_frameSeconds), 0.0f, 1.0f);
+        const int position = static_cast<int>(std::lround(m_wheelGlideFrom + (m_wheelGoal - m_wheelGlideFrom) * progress));
+        const int step = position - m_wheelSent;
+        m_wheelSent = position;
+        return { .moveTo = m_spot, .wheelDelta = step };
+    }
+
+    // The hand moved while the pointer stayed put, so following it now would jump; PointerGestures moves the
+    // active area to put the hand on the pointer, and samples taken before that are skipped.
+    PointerCommand PointerController::WaitForArea(const PointerSample& latest, SteadyTime now)
+    {
+        const bool areaMoved = std::hypot(latest.position.x - m_spot.x, latest.position.y - m_spot.y) * latest.activeAreaSize <= kDragDistance;
+        if (!latest.handPresent || areaMoved || now - m_stateSince > kAreaMoveWait)
+        {
+            Enter(State::IgnoringPinch, now);
+            return Follow(latest, now);
+        }
+        return { .moveTo = m_spot };
     }
 
     bool PointerController::CursorFollowsHand() const
     {
-        return (m_state == State::Following && !m_frame.Framing()) || m_state == State::IgnoringPinch || m_state == State::Dragging;
+        return m_state == State::Following || m_state == State::IgnoringPinch || m_state == State::Dragging;
     }
 
     bool PointerController::StillClosed(const PointerSample& sample) const
@@ -410,7 +454,7 @@ namespace seentax
 
     void PointerController::BeginPinch(const PointerSample& latest)
     {
-        m_pinchValue = latest.pinchRatio[SlotOf(FingerOf(m_trigger))];
+        m_pinchValue = latest.pinchRatio;
         m_grip = m_pinchValue;
         m_framesOpen = 0;
         m_partlyOpenSince.reset();
@@ -425,8 +469,7 @@ namespace seentax
         }
         const float seconds = std::chrono::duration<float>(sample.capturedAt - m_pinchSampleAt).count();
         m_pinchSampleAt = sample.capturedAt;
-        const float ratio = sample.pinchRatio[SlotOf(FingerOf(m_trigger))];
-        m_pinchValue += (ratio - m_pinchValue) * Blend(seconds, kPinchSmoothing);
+        m_pinchValue += (sample.pinchRatio - m_pinchValue) * Blend(seconds, kPinchSmoothing);
         m_framesOpen = m_pinchValue >= PinchDetector::kReleaseAbove ? m_framesOpen + 1 : 0;
         if (m_pinchValue >= m_grip + kPartlyOpenRise)
         {
@@ -480,7 +523,7 @@ namespace seentax
 
     bool PointerController::MovedAway(const PointerSample& latest) const
     {
-        return std::hypot(latest.position.x - m_pinchStart.x, latest.position.y - m_pinchStart.y) * latest.activeAreaSize > kDragDistance;
+        return std::hypot(latest.hand.x - m_pinchStart.x, latest.hand.y - m_pinchStart.y) * latest.activeAreaSize > kDragDistance;
     }
 
     void PointerController::Remember(const PointerSample& sample)

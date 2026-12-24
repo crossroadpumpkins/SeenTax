@@ -19,15 +19,12 @@ namespace seentax
 
     void StartEngine(const std::wstring& pipeName);
 
-    // A connection to one of the Engine's pipes, kept from a background thread: it connects whenever the
-    // Engine is there, and again after the Engine restarts.
     class EngineConnection
     {
     public:
         using MessageHandler = std::function<void(std::span<const std::byte>)>;
 
-        // Both callbacks run on the connection's thread: `onMessage` with each whole message (only valid
-        // during the call), `onDisconnected` when a connection ends.
+        // Callbacks run on the connection's thread; `onMessage`'s data lives only during the call.
         EngineConnection(std::wstring pipeName, std::size_t maxMessageBytes, MessageHandler onMessage, std::function<void()> onDisconnected);
         EngineConnection(const EngineConnection&) = delete;
         EngineConnection& operator=(const EngineConnection&) = delete;

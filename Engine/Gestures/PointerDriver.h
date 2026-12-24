@@ -6,16 +6,13 @@
 #include <stop_token>
 #include <thread>
 
-#include "Kernel/CommandExecutor.h"
+#include "Kernel/Executors/CommandExecutor.h"
 #include "Kernel/ScreenHints.h"
 #include "LatestValue.h"
 #include "PointerController.h"
 
 namespace seentax
 {
-    // Runs PointerController on its own thread, once per display refresh (the kernel's DisplayClock), and
-    // hands each decision to the kernel's CommandExecutor, and its name to the label next to the pointer
-    // (ScreenHints). Sleeps while there's no hand to follow.
     class PointerDriver
     {
     public:
@@ -24,20 +21,16 @@ namespace seentax
         // The executor and the hints must outlive the driver.
         PointerDriver(CommandExecutor& executor, ScreenHints& hints);
 
-        // Called by the tracking thread for every camera frame.
         void Publish(const PointerSample& sample) { m_samples.Put(sample); }
 
         void SetGestures(const GestureMap& gestures) { m_gestures.Put(gestures); }
 
-        // The newest gesture decided since the last call, for the preview.
         std::optional<GestureEvent> TakeEvent() { return m_events.Take(); }
+
+        OngoingGesture Ongoing() const { return m_ongoing; }
 
         int RefreshRateHz() const { return m_refreshRateHz; }
 
-        // The cursor stays put during a scroll while the hand moves up and down; any thread may ask.
-        bool Scrolling() const { return m_ongoing == OngoingGesture::Scrolling; }
-
-        // Counts since the last call, for the status line.
         struct Updates
         {
             int updates = 0;

@@ -11,7 +11,6 @@
 
 namespace seentax
 {
-    // MediaPipe's palm detector (palm_detection_lite).
     class PalmDetectorModel
     {
     public:
@@ -21,6 +20,7 @@ namespace seentax
 
         void UseDevice(InferenceDevice device) { m_model.UseDevice(device); }
         const std::string& DeviceName() const { return m_model.DeviceName(); }
+        bool UsesGpu() const { return m_model.UsesGpu(); }
         std::string Signature() const { return m_model.Signature(); }
 
         std::vector<PalmDetection> Detect(std::span<float> inputTensor);

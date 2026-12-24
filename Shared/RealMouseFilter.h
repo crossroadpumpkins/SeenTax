@@ -20,16 +20,13 @@ namespace seentax
 
     inline constexpr std::size_t kMouseButtonCount = 5;
 
-    // One event of the real mouse or trackpad; a move or a wheel turn has no button.
     struct RealMouseEvent
     {
         std::optional<MouseButton> button;
-        bool pressed = false; // the button went down, not up
+        bool pressed = false;
     };
 
-    // Which events of the real mouse and trackpad to drop while the hand drives the cursor (RealMouseBlocker in the
-    // Engine). A button's release goes the way its press went: if a press got through and its release didn't,
-    // Windows would think the button is still down, and every move of the hand would drag.
+    // A release follows its press, or Windows thinks the button is down and every move drags.
     class RealMouseFilter
     {
     public:

@@ -7,9 +7,7 @@
 
 namespace seentax
 {
-    // A keyboard shortcut, saved as text such as "Ctrl+Alt+H" so settings.json stays readable.
-    // The key is a Windows virtual-key code, but only ones whose values are fixed and plain: 'A' to 'Z' and
-    // '0' to '9' are their own characters, and F1 to F12 are 0x70 to 0x7B. So nothing here needs Windows.
+    // Keys are plain virtual-key codes (A-Z, 0-9, F1-F12), so nothing here needs Windows.
     struct Shortcut
     {
         static constexpr std::uint8_t kCtrl = 1;
@@ -32,8 +30,7 @@ namespace seentax
         return (key >= 'A' && key <= 'Z') || (key >= '0' && key <= '9') || (key >= kKeyF1 && key <= kKeyF12);
     }
 
-    // Ctrl or Alt is needed: a letter with only Shift would take that key from every app's typing. The
-    // Windows key isn't offered, since Windows keeps most of its shortcuts for itself.
+    // Ctrl or Alt is required: Shift alone would take a letter from every app's typing.
     constexpr bool Usable(const Shortcut& shortcut)
     {
         return (shortcut.modifiers & (Shortcut::kCtrl | Shortcut::kAlt)) != 0 && IsShortcutKey(shortcut.key);
@@ -91,7 +88,6 @@ namespace seentax
         return std::nullopt;
     }
 
-    // Nullopt for text that isn't a usable shortcut, such as a hand-edited settings.json.
     inline std::optional<Shortcut> ShortcutFromText(std::wstring_view text)
     {
         Shortcut shortcut;

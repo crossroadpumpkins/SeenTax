@@ -1,6 +1,8 @@
 #include "CameraSwitcher.h"
 
 #include <exception>
+#include <stdexcept>
+#include <string>
 #include <utility>
 
 #include <winrt/base.h>
@@ -9,8 +11,14 @@
 
 namespace seentax
 {
-    CameraSwitcher::CameraSwitcher(Camera::FrameHandler onFrame, std::function<void()> onChanged)
-        : m_onFrame(std::move(onFrame)), m_onChanged(std::move(onChanged)), m_thread([this](std::stop_token stop) { Run(stop); })
+    namespace
+    {
+        constexpr char kSimulatedFailure[] = "Simulated camera failure (--fail-camera-after)";
+    }
+
+    CameraSwitcher::CameraSwitcher(Camera::FrameHandler onFrame, std::function<void()> onChanged, FailureWindow simulatedFailure)
+        : m_onFrame(std::move(onFrame)), m_onChanged(std::move(onChanged)), m_simulatedFailure(simulatedFailure),
+          m_thread([this](std::stop_token stop) { Run(stop); })
     {
     }
 
@@ -59,7 +67,15 @@ namespace seentax
                 bool retry = false;
                 {
                     std::unique_lock lock(m_mutex);
-                    m_wake.wait(lock, stop, [&] { return m_wanted != applied || m_listWanted || m_retry; });
+                    const auto asked = [&] { return m_wanted != applied || m_listWanted || m_retry; };
+                    if (applied.on)
+                    {
+                        m_wake.wait_for(lock, stop, kCheckEvery, asked);
+                    }
+                    else
+                    {
+                        m_wake.wait(lock, stop, asked);
+                    }
                     if (stop.stop_requested())
                     {
                         break;
@@ -72,10 +88,15 @@ namespace seentax
                 {
                     Switch(wish, camera);
                     applied = wish;
+                    continue;
                 }
-                else if (listWanted)
+                if (listWanted)
                 {
                     UpdateList();
+                }
+                if (applied.on)
+                {
+                    Check(applied, camera);
                 }
             }
         }
@@ -100,12 +121,21 @@ namespace seentax
         }
         Report({ CameraStatus::Starting, {} });
         UpdateList();
+        Start(wish, camera);
+    }
+
+    // Check reports Running, because a camera can start fine and still never send a picture.
+    void CameraSwitcher::Start(const Wish& wish, std::optional<Camera>& camera)
+    {
         try
         {
+            if (m_simulatedFailure.Open())
+            {
+                throw std::runtime_error(kSimulatedFailure);
+            }
             camera.emplace(m_onFrame);
             camera->StartAsync(wish.cameraId).get();
             Log("Camera: {}", camera->Description());
-            Report({ CameraStatus::Running, camera->Name() });
         }
         catch (const winrt::hresult_error& error)
         {
@@ -116,6 +146,39 @@ namespace seentax
         {
             camera.reset();
             Fail(error.what());
+        }
+    }
+
+    void CameraSwitcher::Check(const Wish& wish, std::optional<Camera>& camera)
+    {
+        if (!camera)
+        {
+            if (Clock::now() >= m_retryAt)
+            {
+                UpdateList();
+                Start(wish, camera);
+            }
+            return;
+        }
+        const auto problem = m_simulatedFailure.Open() ? std::optional<std::string>(kSimulatedFailure) : camera->Problem();
+        if (!problem)
+        {
+            if (camera->HasPicture())
+            {
+                Report({ CameraStatus::Running, camera->Name() });
+            }
+            return;
+        }
+        Log("Camera lost: {}", *problem);
+        const bool worked = camera->HasPicture();
+        camera.reset();
+        if (worked)
+        {
+            Start(wish, camera); // right away, so waking from sleep doesn't flash an error
+        }
+        else
+        {
+            Fail(*problem);
         }
     }
 
@@ -144,8 +207,13 @@ namespace seentax
 
     void CameraSwitcher::Fail(std::string_view message)
     {
-        Log("The camera didn't start: {}", message);
-        Report({ CameraStatus::Failed, std::wstring(winrt::to_hstring(message)) });
+        m_retryAt = Clock::now() + kRetryAfter;
+        Status failed{ CameraStatus::Failed, std::wstring(winrt::to_hstring(message)) };
+        if (failed != CurrentStatus())
+        {
+            Log("The camera isn't working, trying again every {} seconds: {}", kRetryAfter.count(), message);
+        }
+        Report(std::move(failed));
     }
 
     void CameraSwitcher::Report(Status status)

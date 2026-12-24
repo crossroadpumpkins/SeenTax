@@ -241,6 +241,7 @@ namespace seentax
                 options.AppendExecutionProvider_V2(m_env, { *device }, Ort::KeyValuePairs());
                 m_session = CreateSession(options);
                 m_deviceName = Describe(*device);
+                m_usesGpu = true;
                 return;
             }
         }
@@ -251,6 +252,7 @@ namespace seentax
         }
         m_session = CreateSession(SingleThreadedOptions());
         m_deviceName = CpuName();
+        m_usesGpu = false;
     }
 
     Ort::Session OnnxModel::CreateSession(const Ort::SessionOptions& options) const

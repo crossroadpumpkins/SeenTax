@@ -2,18 +2,24 @@
 
 #include "MainWindow.g.h"
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include <winrt/Windows.ApplicationModel.h>
 
 #include "ControlMessages.h"
 #include "EngineConnection.h"
-#include "InstructionsWindow.xaml.h"
-#include "SettingsWindow.xaml.h"
 
 namespace winrt::SeenTax::implementation
 {
-    // The toolbar, laid out like Snipping Tool's capture bar: a small always-on-top window with no title bar. It owns
-    // the one connection to the Engine; the settings and instructions windows it opens show and send through it.
+    // Owns the one Engine connection, and the settings menu under its Settings button.
     struct MainWindow : MainWindowT<MainWindow>
     {
         MainWindow() = default;
@@ -24,27 +30,45 @@ namespace winrt::SeenTax::implementation
     private:
         using IInspectable = winrt::Windows::Foundation::IInspectable;
         using RoutedEventArgs = winrt::Microsoft::UI::Xaml::RoutedEventArgs;
+        using MenuFlyoutSubItem = winrt::Microsoft::UI::Xaml::Controls::MenuFlyoutSubItem;
+        using ToggleMenuFlyoutItem = winrt::Microsoft::UI::Xaml::Controls::ToggleMenuFlyoutItem;
+        using StartupTaskState = winrt::Windows::ApplicationModel::StartupTaskState;
 
         void SetUpToolbarWindow();
         double Scale();
         double MeasureToolbarWidth();
         void FitWindowToContent();
+        void FitWindowToToolbar();
         void MoveToTopCenter();
         void ListenToControls();
+        void ListenToSettingsMenu();
+        void FillChoiceMenus();
+        void FillChoiceMenu(MenuFlyoutSubItem const& menu, hstring const& group, std::span<const std::wstring_view> labels,
+                            std::function<void(std::size_t)> onChosen);
+        void ShowChoice(MenuFlyoutSubItem const& menu, std::size_t chosen);
         void OnTrackingChosen();
         void ShowTracking(bool on);
         void MarkSelected(bool on);
         void ConnectToEngine();
         void ShowEngineState(std::optional<seentax::EngineState> const& state);
         void ShowConnected(bool connected);
-        void EnableWindowButtons(bool trackingOn);
+        void EnableSettingsButton(bool trackingOn);
         void ApplySettings(seentax::EngineState const& state);
         void ShowStatus(seentax::EngineState const& state);
+        void ShowCameraError(std::wstring const& text);
         void OpenRequested(seentax::PanelWindow window);
-        void OpenSettings();
-        void CloseSettings();
-        void OpenInstructions();
-        void CloseInstructions();
+        void ShowSettingsMenu();
+        void ShowCameraChoices(std::vector<seentax::CameraInfo> const& cameras, std::wstring const& chosenId);
+        struct PoseItem
+        {
+            seentax::PointerAction action;
+            ToggleMenuFlyoutItem item;
+        };
+        std::array<PoseItem, 5> PoseItems();
+        seentax::PoseBindings ChosenPoses();
+        winrt::fire_and_forget ShowStartupTask();
+        winrt::fire_and_forget ChangeStartupTask(bool on);
+        void ShowStartupState(StartupTaskState state);
         void Send(seentax::EngineRequest request);
 
         double m_toolbarWidth = 0;
@@ -52,10 +76,9 @@ namespace winrt::SeenTax::implementation
         std::optional<seentax::EngineState> m_state;
         std::uint64_t m_sentSeq = 0;
         bool m_applying = false;
-        // While those windows are open. The C++ classes, not the projected SeenTax::SettingsWindow and
-        // SeenTax::InstructionsWindow, so the methods the toolbar calls on them need no IDL.
-        com_ptr<SettingsWindow> m_settings;
-        com_ptr<InstructionsWindow> m_instructions;
+        seentax::PoseBindings m_poses = seentax::kDefaultPoses;
+        std::vector<std::wstring> m_cameraIds;
+        std::wstring m_cameraError; // empty while the camera works
     };
 }
 

@@ -228,17 +228,6 @@
                         <ToggleButton x:Name="MinimizePractice" Grid.Column="1" Width="200" Height="56" VerticalAlignment="Center"
                                       Content="Practice here" AutomationProperties.Name="Practice Minimize" />
                     </Grid>
-
-                    <Grid Style="{StaticResource GestureCardStyle}">
-                        <StackPanel VerticalAlignment="Center" Spacing="2">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <TextBlock Text="Screenshot" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                <TextBlock Text="Two hands" Style="{StaticResource PoseTagStyle}" />
-                            </StackPanel>
-                            <TextBlock Text="Make an L with the thumb and index finger of each hand, and hold them up together as a frame. Windows saves a picture of the whole screen in Pictures > Screenshots."
-                                       Style="{StaticResource HowToStyle}" />
-                        </StackPanel>
-                    </Grid>
                 </StackPanel>
             </ScrollViewer>
 

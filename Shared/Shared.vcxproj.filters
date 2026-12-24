@@ -45,10 +45,13 @@
     <ClInclude Include="CursorMapping.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="MovementPrecision.h">
+    <ClInclude Include="SlowMoveFilter.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="LatestValue.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="HandMotion.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="OneEuroFilter.h">
@@ -69,13 +72,7 @@
     <ClInclude Include="Fist.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="FrameGesture.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="HandCheck.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="HandView.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Shortcut.h">
@@ -107,7 +104,10 @@
     <ClCompile Include="CursorMapping.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="MovementPrecision.cpp">
+    <ClCompile Include="SlowMoveFilter.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="HandMotion.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="OneEuroFilter.cpp">
@@ -123,9 +123,6 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Fist.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="FrameGesture.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="HandCheck.cpp">

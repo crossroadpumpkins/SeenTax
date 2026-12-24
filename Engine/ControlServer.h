@@ -15,7 +15,6 @@
 
 namespace seentax
 {
-    // Serves the Control Panel's control connection on its own thread, one connection at a time.
     class ControlServer
     {
     public:
@@ -28,11 +27,7 @@ namespace seentax
 
         void StateChanged();
 
-        // Asks the Control Panel to open one of its windows (the tray menu's Settings and How to use SeenTax): at
-        // once if one is connected, otherwise in the first message to the next one, if it connects within
-        // kOpenRequestLifetime (ControlServer.cpp). False when no Control Panel is connected or on its way (an
-        // earlier request still waiting for one): then the caller starts one. Call it right after the menu click,
-        // while the Engine may still bring a window to the front.
+        // False if none is connected or coming: the caller must start one.
         bool Open(PanelWindow window);
 
         // After the Control Panel couldn't be started, so that the next request starts it again.
@@ -58,8 +53,6 @@ namespace seentax
         std::jthread m_thread; // last, so it stops before the pipe goes away
     };
 
-    // Starts the Control Panel the way its Start menu entry does. The Engine runs inside the same package (the
-    // Control Panel starts it from the package folder), so the package's own app list has it; an Engine that
-    // Visual Studio started has no package and can't. Calls `onFailed` on some thread if it didn't start.
+    // Not for an Engine Visual Studio started (no package); `onFailed` may run on any thread.
     void StartControlPanel(std::function<void()> onFailed);
 }

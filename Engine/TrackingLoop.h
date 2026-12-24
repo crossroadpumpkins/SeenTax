@@ -8,6 +8,7 @@
 #include "ControlMessages.h"
 #include "Kernel/Camera.h"
 #include "LatestValue.h"
+#include "Timing.h"
 
 namespace seentax
 {
@@ -16,7 +17,7 @@ namespace seentax
     struct HandModels;
     class HandTracker;
     class PreviewServer;
-    class RealMouseBlocker;
+    class HandOnlyMode;
     class ScreenHints;
     class SettingsStore;
 
@@ -38,15 +39,14 @@ namespace seentax
         SettingsStore& settings;
         HandModels& models;
         HandTracker& tracker;
-        GesturePipeline& gestures; // everything gesture-specific: the loop only uses this interface
-        ScreenHints& hints;        // the dimmed screen that says Move back or Move closer
-        RealMouseBlocker& realMouse; // off while SeenTax follows a hand
+        GesturePipeline& gestures;
+        ScreenHints& hints;
+        HandOnlyMode& handOnlyMode;
         PreviewServer& preview;
         ControlServer& controlPanel;
         bool dryRun = false;
+        FailureWindow simulatedGpuFailure;
     };
 
-    // One camera frame at a time: the kernel (tracker, distance hint, recalibration) finds the hand, then
-    // the gesture pipeline turns it into input; then the preview and the once-a-second status line.
     void RunTrackingLoop(std::stop_token stop, const TrackingParts& parts);
 }

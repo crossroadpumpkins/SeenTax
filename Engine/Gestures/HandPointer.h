@@ -1,17 +1,17 @@
 #pragma once
 
-#include <array>
 #include <optional>
 #include <string_view>
 
 #include "Kernel/Camera.h"
-#include "Kernel/Cursor.h"
+#include "Kernel/Executors/Cursor.h"
 #include "CursorMapping.h"
 #include "Fist.h"
 #include "GestureLog.h"
+#include "HandMotion.h"
 #include "Kernel/HandTracker.h"
 #include "ImagePreprocessing.h"
-#include "MovementPrecision.h"
+#include "SlowMoveFilter.h"
 #include "OneEuroFilter.h"
 #include "Pinch.h"
 #include "PointerController.h"
@@ -23,14 +23,11 @@ namespace seentax
     struct PointerSettings
     {
         ActiveArea area = kDefaultActiveArea;
-        std::array<bool, kPinchFingerCount> fingersUsed{};
+        bool pinchUsed = false;
         bool fistUsed = false;
-        bool precisionMode = false;
     };
 
     PointerSettings PointerSettingsFor(const Settings& settings, Point2 center);
-
-    bool MakesFrame(const TrackedFrame& tracked);
 
     class HandPointer
     {
@@ -40,10 +37,8 @@ namespace seentax
         PointerSample Update(const TrackedFrame& tracked, const CameraFrame& frame, const PointerSettings& settings);
         PointerSample Lose(Clock::time_point at, std::string_view why);
 
-        PinchFinger ShownFinger() const { return m_shownFinger; }
-        const PinchDetector& ShownDetector() const { return Detector(m_shownFinger); }
+        const PinchDetector& Pinch() const { return m_pinch; }
         const FistDetector& Fist() const { return m_fist; }
-        bool Framed() const { return m_framed; }
 
         struct Jitter
         {
@@ -61,22 +56,16 @@ namespace seentax
             Point2 pointer;
         };
 
-        const PinchDetector& Detector(PinchFinger finger) const { return m_pinches[SlotOf(finger)]; }
-        PinchFinger ChooseShownFinger(const std::array<bool, kPinchFingerCount>& used) const;
-        bool Closer(PinchFinger finger, PinchFinger than) const;
-        void MeasureJitter(Point2 raw, Point2 smoothed, Point2 pointer);
+        void MeasureJitter(Point2 raw, Point2 smoothed, Point2 pointer, float handSpeed);
         double SquaredPixelDistance(Point2 a, Point2 b) const;
 
         DesktopSize m_desktop;
-        PointFilter m_filter; // smooths the pointer: steadier in precision mode
-        PointFilter m_motion; // the hand's speed for gestures and prediction: the normal smoothing in both modes
-        PrecisionPointer m_precision;
-        bool m_precisionMode = false;
+        PointFilter m_filter;
+        HandMotion m_motion;
+        SlowMoveFilter m_slowMoves;
         ActiveArea m_area = kDefaultActiveArea;
-        std::array<PinchDetector, kPinchFingerCount> m_pinches;
-        PinchFinger m_shownFinger = PinchFinger::Index;
+        PinchDetector m_pinch;
         FistDetector m_fist;
-        bool m_framed = false;
         GestureLog m_log;
         std::optional<Positions> m_last;
         int m_stillFrames = 0;

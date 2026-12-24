@@ -1,6 +1,5 @@
 #pragma once
 
-#include <array>
 #include <optional>
 #include <string_view>
 
@@ -13,9 +12,8 @@ namespace seentax
     class GestureLog
     {
     public:
-        void Pinch(PinchFinger finger, const PinchDetector& detector, Clock::time_point at);
+        void Pinch(const PinchDetector& detector, Clock::time_point at);
         void Fist(const FistDetector& detector, Clock::time_point at);
-        void Frame(bool framed, Clock::time_point at);
         void End(Clock::time_point at, std::string_view why);
 
     private:
@@ -31,22 +29,15 @@ namespace seentax
             PinchBlocker blocker = PinchBlocker::None;
         };
 
-        struct FingerLog
-        {
-            std::optional<PinchInProgress> inProgress;
-            std::optional<NearMiss> nearMiss;
-            bool nearMissArmed = true;
-        };
-
-        void NotePinch(PinchFinger finger, const PinchDetector& detector, Clock::time_point at);
-        void NoteNearMiss(PinchFinger finger, const PinchDetector& detector);
-        void EndPinch(PinchFinger finger, Clock::time_point at, std::string_view how);
+        void NotePinch(const PinchDetector& detector, Clock::time_point at);
+        void NoteNearMiss(const PinchDetector& detector);
+        void EndPinch(Clock::time_point at, std::string_view how);
         void EndFist(Clock::time_point at, std::string_view how);
-        void EndFrame(Clock::time_point at, std::string_view how);
 
-        std::array<FingerLog, kPinchFingerCount> m_fingers;
+        std::optional<PinchInProgress> m_pinch;
+        std::optional<NearMiss> m_nearMiss;
+        bool m_nearMissArmed = true;
         std::optional<Clock::time_point> m_fistClosedAt;
         float m_lowestFistRatio = 0.0f;
-        std::optional<Clock::time_point> m_framedAt;
     };
 }

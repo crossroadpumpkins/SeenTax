@@ -23,10 +23,8 @@ namespace seentax
         float brightness = 0.0f;
     };
 
-    // What the kernel knows about the hand, then the gesture values the pipeline adds.
     std::string HandStatus(const TrackingInterval& interval, const TrackedFrame& last, const GesturePipeline& gestures, bool calibrating, float handSquare);
 
-    // `gestureReport` is the pipeline's TakeReport.
     void LogStatus(Clock::time_point started, const TrackingInterval& interval, int droppedFrames, const std::string& hand,
                    const std::string& gestureReport);
 }

@@ -17,8 +17,6 @@
 
 namespace seentax
 {
-    // The Control Panel connects to this pipe only while it shows the camera; the Engine then sends one
-    // message per camera frame: a PreviewHeader followed by the picture.
     inline std::wstring PreviewPipeName(std::uint32_t sessionId)
     {
         return std::format(L"\\\\.\\pipe\\SeenTax.Preview.{}", sessionId);
@@ -27,7 +25,6 @@ namespace seentax
     inline constexpr int kPreviewMaxWidth = 320;
     inline constexpr int kPreviewMaxHeight = 240;
 
-    // The whole-number factor that shrinks a camera picture to fit kPreviewMaxWidth x kPreviewMaxHeight.
     constexpr int PreviewScale(int width, int height)
     {
         const int byWidth = (width + kPreviewMaxWidth - 1) / kPreviewMaxWidth;
@@ -42,8 +39,7 @@ namespace seentax
         DryRun,
     };
 
-    // Sent as raw bytes: both apps build it from this header with the same compiler, so the layout matches.
-    // Points are in picture pixels, as the camera sees them (not mirrored).
+    // Raw bytes, same compiler in both apps; points are unmirrored picture pixels.
     struct PreviewHeader
     {
         std::uint32_t width = 0;
@@ -56,14 +52,11 @@ namespace seentax
         GestureEvent lastEvent = GestureEvent::None;
         float lastEventAgeMs = 0.0f;
         PinchBlocker blocker = PinchBlocker::None;
-        PinchFinger pinchFinger = PinchFinger::Index;
         CursorMode cursor = CursorMode::On;
         Hand hand = Hand::Right;
         HandDistance distance = HandDistance::Unknown;
         HandCheck handCheck = HandCheck::NoHand;
         bool handFound = false;
-        bool otherHandFound = false;
-        bool framed = false;
         bool switchingHands = false;
         bool pinched = false;
         bool fist = false;
@@ -71,13 +64,11 @@ namespace seentax
         bool tooDark = false;
         std::uint8_t calibrationSecondsLeft = 0;
         ActiveArea activeArea;
-        Point2 anchor; // the point the cursor follows
+        Point2 anchor;
         std::array<Point2, kLandmarkCount> landmarks{};
-        std::array<Point2, kLandmarkCount> otherLandmarks{};
     };
     static_assert(std::is_trivially_copyable_v<PreviewHeader>);
 
-    // The picture after the header: width x height opaque BGRA pixels, rows top to bottom.
     constexpr std::size_t PreviewPixelBytes(const PreviewHeader& header)
     {
         return std::size_t{ header.width } * header.height * 4;

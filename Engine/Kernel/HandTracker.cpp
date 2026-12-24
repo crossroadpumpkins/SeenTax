@@ -192,64 +192,6 @@ namespace seentax
         m_activeSeenAt = time;
     }
 
-    void HandTracker::FindOtherHand(const RgbImageView& image, Clock::time_point time, TrackedFrame& frame)
-    {
-        if (!frame.handFound)
-        {
-            ForgetOtherHand();
-            return;
-        }
-        const SquareRegion own = *m_activeRegion;
-        if (m_otherRegion)
-        {
-            frame.otherHand = OtherHandAt(image, *m_otherRegion, own, HandVerifier::kKeepPresence);
-        }
-        else if (time - m_otherSearchedAt >= kOtherHandSearchEvery)
-        {
-            m_otherSearchedAt = time;
-            frame.ranPalmDetector = true;
-            frame.otherHand = SearchOtherHand(image, own);
-        }
-        m_otherRegion = frame.otherHand ? std::optional(HandRegionFromLandmarks(frame.otherHand->landmarks)) : std::nullopt;
-    }
-
-    std::optional<OtherHand> HandTracker::SearchOtherHand(const RgbImageView& image, const SquareRegion& own)
-    {
-        std::size_t tried = 0;
-        for (const auto& palm : DetectPalms(image))
-        {
-            const auto region = HandRegionFromPalm(palm);
-            if (Near(region, own, kOtherHandMinDistance))
-            {
-                continue;
-            }
-            if (auto hand = OtherHandAt(image, region, own, HandVerifier::kSurePresence))
-            {
-                return hand;
-            }
-            if (++tried == kMaxPalmsTried)
-            {
-                break;
-            }
-        }
-        return std::nullopt;
-    }
-
-    std::optional<OtherHand> HandTracker::OtherHandAt(const RgbImageView& image, const SquareRegion& region, const SquareRegion& own, float minPresence)
-    {
-        const auto model = RunLandmarkModel(image, region);
-        if (model.handPresence < minPresence)
-        {
-            return std::nullopt;
-        }
-        OtherHand hand{ region, model.landmarks, ToImage(region, model.landmarks) };
-        if (Near(HandRegionFromLandmarks(hand.landmarks), own, kOtherHandMinDistance))
-        {
-            return std::nullopt;
-        }
-        return hand;
-    }
-
     void HandTracker::FindLandmarks(const RgbImageView& image, TrackedFrame& frame)
     {
         frame.model = RunLandmarkModel(image, *frame.handRegion);

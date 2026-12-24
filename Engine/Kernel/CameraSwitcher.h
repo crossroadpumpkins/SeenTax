@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <condition_variable>
 #include <functional>
 #include <mutex>
@@ -12,22 +13,25 @@
 
 #include "Camera.h"
 #include "ControlMessages.h"
+#include "Timing.h"
 
 namespace seentax
 {
     class CameraSwitcher
     {
     public:
+        static constexpr std::chrono::milliseconds kCheckEvery{ 500 };
+        static constexpr std::chrono::seconds kRetryAfter{ 3 };
+
         struct Status
         {
-            // Camerra Status.
             CameraStatus status = CameraStatus::Off;
             std::wstring text;
 
             bool operator==(const Status&) const = default;
         };
 
-        CameraSwitcher(Camera::FrameHandler onFrame, std::function<void()> onChanged);
+        CameraSwitcher(Camera::FrameHandler onFrame, std::function<void()> onChanged, FailureWindow simulatedFailure = {});
         CameraSwitcher(const CameraSwitcher&) = delete;
         CameraSwitcher& operator=(const CameraSwitcher&) = delete;
 
@@ -44,15 +48,18 @@ namespace seentax
 
             bool operator==(const Wish&) const = default;
         };
-        // main switches of SeenTax
         void Run(std::stop_token stop);
         void Switch(const Wish& wish, std::optional<Camera>& camera);
+        void Start(const Wish& wish, std::optional<Camera>& camera);
+        void Check(const Wish& wish, std::optional<Camera>& camera);
         void UpdateList();
         void Fail(std::string_view message);
         void Report(Status status);
 
         Camera::FrameHandler m_onFrame;
         std::function<void()> m_onChanged;
+        const FailureWindow m_simulatedFailure;
+        Clock::time_point m_retryAt{}; // camera thread only
         mutable std::mutex m_mutex;
         std::condition_variable_any m_wake;
         Wish m_wanted;

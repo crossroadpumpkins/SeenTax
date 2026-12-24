@@ -27,6 +27,8 @@ namespace
         "  Engine.exe                          follow the hand and move the cursor\n"
         "  Engine.exe --no-cursor              follow the hand but never touch the mouse\n"
         "  Engine.exe --seconds N              stop on its own after N seconds\n"
+        "  Engine.exe --fail-camera-after N    test: the camera fails for 10 seconds, N seconds after the start\n"
+        "  Engine.exe --fail-gpu-after N       test: the same for the models while they run on the GPU\n"
         "  Engine.exe --photo FILE             find the hand in a photo and log the 21 points\n"
         "  Engine.exe --photo FILE --device D  the same with the models on D: cpu (the default), gpu or auto\n"
         "  Engine.exe --benchmark FILE         time the models on cpu, gpu and auto with a photo";
@@ -48,6 +50,16 @@ namespace
         throw std::invalid_argument("--device takes cpu, gpu or auto");
     }
 
+    int ParseSeconds(std::wstring_view option, const wchar_t* text)
+    {
+        const int seconds = std::stoi(text);
+        if (seconds <= 0)
+        {
+            throw std::invalid_argument(winrt::to_string(option) + " needs a positive number");
+        }
+        return seconds;
+    }
+
     Arguments ParseArguments(int argc, wchar_t* argv[])
     {
         Arguments args;
@@ -61,11 +73,15 @@ namespace
             }
             else if (arg == L"--seconds" && hasValue)
             {
-                args.live.secondsToRun = std::stoi(argv[++i]);
-                if (*args.live.secondsToRun <= 0)
-                {
-                    throw std::invalid_argument("--seconds needs a positive number");
-                }
+                args.live.secondsToRun = ParseSeconds(arg, argv[++i]);
+            }
+            else if (arg == L"--fail-camera-after" && hasValue)
+            {
+                args.live.failCameraAfterSeconds = ParseSeconds(arg, argv[++i]);
+            }
+            else if (arg == L"--fail-gpu-after" && hasValue)
+            {
+                args.live.failGpuAfterSeconds = ParseSeconds(arg, argv[++i]);
             }
             else if (arg == L"--photo" && hasValue)
             {
@@ -93,7 +109,6 @@ namespace
     }
 
     // Windows 11 moves background processes onto slow cores ("efficiency mode"), which took a frame
-    // from ~13 ms to ~100 ms here. A pointer has to keep up while other apps are in front.
     void KeepFullSpeedInBackground()
     {
         PROCESS_POWER_THROTTLING_STATE state{};
@@ -103,8 +118,7 @@ namespace
         SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &state, sizeof(state));
     }
 
-    // Without a console a failed start would be invisible, so live tracking, which users start, also shows
-    // a message box. The photo test is for developers and only logs.
+    // Without it a console a failed start would be invisible, so live tracking, which users start, also shows a message box.
     int Fail(std::string_view message, bool showMessageBox)
     {
         Log("Error: {}", message);

@@ -11,8 +11,7 @@
 
 namespace seentax
 {
-    // Sends the camera preview to the Control Panel while it shows the camera. Publish() never waits: only
-    // the newest message is kept, so a slow Control Panel misses frames instead of slowing tracking down.
+    // Publish() never waits: only the newest message is kept, so a slow reader misses frames.
     class PreviewServer
     {
     public:
@@ -20,7 +19,6 @@ namespace seentax
         PreviewServer(const PreviewServer&) = delete;
         PreviewServer& operator=(const PreviewServer&) = delete;
 
-        // Whether a Control Panel is showing the camera: preview messages are only worth making then.
         bool Watched() const { return m_watched; }
         // A PreviewHeader followed by its pixels. From any thread.
         void Publish(std::vector<std::uint8_t> message);

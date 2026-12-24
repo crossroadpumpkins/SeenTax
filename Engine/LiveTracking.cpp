@@ -1,5 +1,6 @@
 #include "LiveTracking.h"
 
+#include <chrono>
 #include <cstddef>
 #include <exception>
 #include <format>
@@ -8,6 +9,7 @@
 #include <stdexcept>
 #include <stop_token>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 
@@ -17,12 +19,11 @@
 #include "ControlServer.h"
 #include "Gestures/PointerGestures.h"
 #include "Kernel/CameraSwitcher.h"
-#include "Kernel/CommandExecutor.h"
+#include "Kernel/Executors/CommandExecutor.h"
 #include "Kernel/HandModels.h"
 #include "Kernel/HandTracker.h"
-#include "Kernel/RealMouseBlocker.h"
+#include "Kernel/HandOnlyMode.h"
 #include "Kernel/ScreenHints.h"
-#include "Kernel/SystemActions.h"
 #include "Log.h"
 #include "MessageWindow.h"
 #include "PreviewMessage.h"
@@ -45,7 +46,6 @@ namespace seentax
         constexpr UINT kStopMessage = WM_APP + 1;
         constexpr UINT kSettingsChangedMessage = WM_APP + 3;
         constexpr UINT kCameraChangedMessage = WM_APP + 4;
-        constexpr UINT kScreenshotTakenMessage = WM_APP + 5;
         constexpr UINT kControlPanelNotStartedMessage = WM_APP + 6;
         constexpr UINT_PTR kStopTimerId = 1;
 
@@ -67,6 +67,16 @@ namespace seentax
             }
         }
 
+        FailureWindow FailureAfter(std::string_view part, std::optional<int> seconds)
+        {
+            if (!seconds)
+            {
+                return {};
+            }
+            Log("Test: the {} fails on purpose after {} seconds, for {} seconds", part, *seconds, FailureWindow::kLength.count());
+            return { Clock::now() + std::chrono::seconds(*seconds) };
+        }
+
         std::string DescribePoses(const PoseBindings& poses)
         {
             std::string text;
@@ -84,8 +94,8 @@ namespace seentax
 
         std::string DescribeSettings(const Settings& settings)
         {
-            return std::format("Settings: hand tracking {}, precision mode {}, {}, {}, inference device {}", settings.trackingOn ? "on" : "off",
-                               settings.precisionMode ? "on" : "off", DescribePoses(settings.poses), DescribeCamera(settings.cameraId),
+            return std::format("Settings: hand tracking {}, {}, {}, inference device {}", settings.trackingOn ? "on" : "off",
+                               DescribePoses(settings.poses), DescribeCamera(settings.cameraId),
                                NameOf(settings.inferenceDevice, kInferenceDeviceNames));
         }
 
@@ -94,10 +104,6 @@ namespace seentax
             if (before.trackingOn != after.trackingOn)
             {
                 Log("Hand tracking {}", after.trackingOn ? "on" : "off");
-            }
-            if (before.precisionMode != after.precisionMode)
-            {
-                Log("Precision mode {}", after.precisionMode ? "on" : "off");
             }
             if (before.poses != after.poses)
             {
@@ -177,9 +183,9 @@ namespace seentax
             const auto status = parts.camera.CurrentStatus();
             parts.controlPanel.StateChanged();
             parts.tray.ShowState(parts.settings.Current()->trackingOn, status.status == CameraStatus::Failed);
-            if (status.status == CameraStatus::Failed && status != shown)
+            if (status.status == CameraStatus::Failed && shown.status != CameraStatus::Failed)
             {
-                parts.tray.ShowError(L"The camera didn't start: " + status.text);
+                parts.tray.ShowError(L"The camera isn't working: " + status.text);
             }
             shown = status;
         }
@@ -237,9 +243,9 @@ namespace seentax
 
         // The kernel carries out input; the gesture pipeline decides it. Swapping the gestures means
         // constructing another GesturePipeline here: nothing else in the Engine names PointerGestures.
-        CommandExecutor executor(!options.moveCursor, [] { PostToEngine(kScreenshotTakenMessage); });
+        CommandExecutor executor(!options.moveCursor);
         ScreenHints hints; // here, on the message loop's thread, where its windows have to live
-        RealMouseBlocker realMouse; // the tracking loop says when; made before `tracking`, whose thread has stopped when it goes
+        HandOnlyMode handOnlyMode; // the tracking loop says when; made before `tracking`, whose thread has stopped when it goes
         PointerGestures gestures(executor, hints);
         LogSetup(options, executor.Desktop(), gestures.RefreshRateHz(), applied);
         std::optional<ScopedHotkey> hotkey; // none in a dry run
@@ -256,15 +262,15 @@ namespace seentax
                     ++shared.droppedFrames;
                 }
             },
-            [] { PostToEngine(kCameraChangedMessage); });
+            [] { PostToEngine(kCameraChangedMessage); }, FailureAfter("camera", options.failCameraAfterSeconds));
         camera.Want(applied.trackingOn, applied.cameraId);
         ControlServer controlPanel(
             std::move(controlPipe), [&settings, &camera, &shared] { return MakeState(settings, camera, shared); },
             [&settings, &shared](const EngineRequest& request) { HandleRequest(request, settings, shared); }, [&camera] { camera.RefreshList(); });
         PreviewServer preview(std::move(previewPipe));
 
-        // The tray menu's Settings and How to use SeenTax are Control Panel windows, so the Engine asks the
-        // Control Panel for them, and starts one if none is connected or on its way.
+        // The tray menu's Settings is a Control Panel window, so the Engine asks the Control Panel for it, and
+        // starts one if none is connected or on its way.
         const auto openInControlPanel = [&controlPanel](PanelWindow window) {
             if (!controlPanel.Open(window))
             {
@@ -274,14 +280,14 @@ namespace seentax
         // Made after controlPanel, because its menu uses it.
         TrayIcon tray({ .toggleTracking = toggleTracking,
                         .openSettings = [&openInControlPanel] { openInControlPanel(PanelWindow::Settings); },
-                        .openInstructions = [&openInControlPanel] { openInControlPanel(PanelWindow::Instructions); },
                         .exit = RequestStop });
         tray.ShowState(applied.trackingOn, false);
 
         const EngineParts parts{ settings, gestures, camera, tray, controlPanel };
         CameraSwitcher::Status shownCamera;
         std::optional<std::string> trackingFailure;
-        const TrackingParts trackingParts{ shared, settings, models, tracker, gestures, hints, realMouse, preview, controlPanel, !options.moveCursor };
+        const TrackingParts trackingParts{ shared, settings, models, tracker, gestures, hints, handOnlyMode, preview, controlPanel,
+                                           !options.moveCursor, FailureAfter("GPU", options.failGpuAfterSeconds) };
         std::jthread tracking(TrackHand, std::cref(trackingParts), std::ref(trackingFailure));
 
         if (options.secondsToRun)
@@ -316,9 +322,6 @@ namespace seentax
             }
             case kCameraChangedMessage:
                 ShowCameraStatus(parts, shownCamera);
-                break;
-            case kScreenshotTakenMessage:
-                tray.ShowNotice(L"Screenshot taken", L"Saved to Pictures > Screenshots", OpenScreenshotsFolder);
                 break;
             case kControlPanelNotStartedMessage:
                 controlPanel.DropOpenRequest();

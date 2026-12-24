@@ -7,8 +7,7 @@
 
 namespace seentax
 {
-    // The 1€ filter (Casiez, Roussel and Vogel, CHI 2012): a low-pass filter whose cutoff rises with
-    // speed, so slow movements are smoothed hard (no jitter) and fast ones barely (no lag).
+    // The 1€ filter (Casiez, Roussel and Vogel, CHI 2012).
     struct OneEuroSettings
     {
         float minCutoffHz = 1.0f;      // lower: steadier at rest, but laggier
@@ -23,12 +22,6 @@ namespace seentax
 
         // The first value after a reset passes through unchanged.
         Point2 Filter(Point2 value, std::chrono::steady_clock::time_point time);
-
-        // The smoothed speed, in units per second.
-        Point2 Velocity() const { return m_velocity; }
-
-        // From the next value on. The smoothed value and speed carry over, so the output doesn't jump.
-        void UseSettings(OneEuroSettings settings) { m_settings = settings; }
 
         void Reset() { m_lastTime.reset(); }
 

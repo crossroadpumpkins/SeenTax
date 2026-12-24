@@ -57,8 +57,7 @@ namespace seentax
         return distance == HandDistance::TooFar || distance == HandDistance::TooClose;
     }
 
-    // The distance hint: the followed hand's square as a share of the picture height, smoothed over
-    // kSmoothing so a single odd frame doesn't flip it.
+    // Smoothed over kSmoothing so a single odd frame doesn't flip the hint.
     class HandDistanceMeter
     {
     public:
@@ -69,7 +68,7 @@ namespace seentax
         // Nullopt while no hand is followed: the next hand starts from its own size.
         void Update(std::optional<float> squareInPictureHeights, Time at);
 
-        float Square() const { return m_square.value_or(0.0f); } // 0 without a hand
+        float Square() const { return m_square.value_or(0.0f); }
         HandDistance Distance() const { return DistanceOf(Square()); }
 
     private:
@@ -77,11 +76,8 @@ namespace seentax
         Time m_at{};
     };
 
-    // Where the landmark model looks: a square around the whole hand, turned so the hand is upright.
 
-    // From a palm detection: the first frame, or after the hand was lost.
     SquareRegion HandRegionFromPalm(const PalmDetection& palm);
 
-    // From this frame's landmarks, for the next frame.
     SquareRegion HandRegionFromLandmarks(std::span<const Point2, kLandmarkCount> landmarks);
 }

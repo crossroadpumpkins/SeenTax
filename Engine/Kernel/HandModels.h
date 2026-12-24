@@ -14,6 +14,7 @@ namespace seentax
 
         void UseDevice(InferenceDevice device);
         std::string DeviceName() const;
+        bool UsesGpu() const { return palmDetector.UsesGpu() || landmarkModel.UsesGpu(); }
 
         PalmDetectorModel palmDetector;
         HandLandmarkModel landmarkModel;

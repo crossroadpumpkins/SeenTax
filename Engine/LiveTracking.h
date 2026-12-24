@@ -10,6 +10,8 @@ namespace seentax
     {
         bool moveCursor = true;
         std::optional<int> secondsToRun;
+        std::optional<int> failCameraAfterSeconds;
+        std::optional<int> failGpuAfterSeconds;
     };
 
     int RunLiveTracking(const LiveOptions& options, HandModels& models);

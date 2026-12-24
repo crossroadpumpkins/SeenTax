@@ -57,8 +57,6 @@ namespace winrt::SeenTax::implementation
         Microsoft::UI::Xaml::Shapes::Rectangle m_activeArea{ nullptr };
         std::vector<Microsoft::UI::Xaml::Shapes::Line> m_bones;
         std::vector<Microsoft::UI::Xaml::Shapes::Ellipse> m_joints;
-        std::vector<Microsoft::UI::Xaml::Shapes::Line> m_otherBones;
-        std::vector<Microsoft::UI::Xaml::Shapes::Ellipse> m_otherJoints;
         Microsoft::UI::Xaml::Shapes::Line m_pinchLine{ nullptr };
         Microsoft::UI::Xaml::Shapes::Ellipse m_thumbTip{ nullptr };
         Microsoft::UI::Xaml::Shapes::Ellipse m_fingerTip{ nullptr };

@@ -254,7 +254,6 @@ namespace winrt::SeenTax::implementation
         m_activeArea.StrokeDashArray(dashes);
         shapes.Append(m_activeArea);
 
-        AddSkeleton(shapes, m_otherBones, m_otherJoints, m_palette.joint, m_palette.joint);
         AddSkeleton(shapes, m_bones, m_joints, m_palette.bone, m_palette.joint);
         m_pinchLine = MakeLine(m_palette.open, 3);
         m_thumbTip = MakeDot(10);
@@ -318,7 +317,6 @@ namespace winrt::SeenTax::implementation
 
     void CameraView::DrawHand(const PreviewHeader& header)
     {
-        ShowSkeleton(m_otherBones, m_otherJoints, header.otherLandmarks, header.otherHandFound);
         ShowSkeleton(m_bones, m_joints, header.landmarks, header.handFound);
         const auto visibility = header.handFound ? Visibility::Visible : Visibility::Collapsed;
         for (const UIElement& shape : { UIElement(m_pinchLine), UIElement(m_thumbTip), UIElement(m_fingerTip), UIElement(m_anchor) })
@@ -332,7 +330,7 @@ namespace winrt::SeenTax::implementation
 
         const auto pinchBrush = PinchBrush(header);
         const auto thumb = JointOf(header, HandJoint::ThumbTip);
-        const auto finger = JointOf(header, seentax::TipOf(header.pinchFinger));
+        const auto finger = JointOf(header, HandJoint::IndexTip);
         SetLine(m_pinchLine, thumb, finger);
         m_pinchLine.Stroke(pinchBrush);
         CenterOn(m_thumbTip, thumb);
@@ -372,11 +370,6 @@ namespace winrt::SeenTax::implementation
         {
             text = L"fist";
             brush = m_palette.pinched;
-        }
-        else if (header.framed && !(recentEvent && header.lastEvent == GestureEvent::Screenshot))
-        {
-            text = L"framing";
-            brush = m_palette.anchor;
         }
         else if (recentEvent)
         {
@@ -477,7 +470,6 @@ namespace winrt::SeenTax::implementation
             return m_palette.leftClick;
         case GestureEvent::RightClick:
         case GestureEvent::MinimizeWindow:
-        case GestureEvent::Screenshot:
             return m_palette.rightClick;
         default:
             return m_palette.close;

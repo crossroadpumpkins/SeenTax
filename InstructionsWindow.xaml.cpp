@@ -41,7 +41,7 @@ namespace
 
     // The square counts as dragged once it moved this far (DIPs), so pressing it without moving isn't a drag.
     constexpr double kDragDistance = 24;
-    // The hand's scroll sends one wheel notch at a time, and each notch changes the list's view, so only
+    // The hand's scroll sends many small wheel steps, and each changes the list's view, so only
     // scrolling that starts again after this pause is a new try.
     constexpr std::chrono::milliseconds kScrollPause{ 800 };
     constexpr int kScrollLineCount = 30;
@@ -76,8 +76,6 @@ namespace
         {
         case PointerAction::PressAndHold:
             return howTo + L" Move your hand to drag, then let go.";
-        case PointerAction::Scroll:
-            return howTo + L" Then move your hand up or down.";
         case PointerAction::MinimizeWindow:
             return howTo + L" The window in front is minimized. To try it here, turn on Practice here first: this window then stays on screen and shows that it worked.";
         default:

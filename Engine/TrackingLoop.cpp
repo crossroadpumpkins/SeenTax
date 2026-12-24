@@ -2,8 +2,9 @@
 
 #include <algorithm>
 #include <chrono>
-#include <format>
+#include <exception>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <utility>
 
@@ -11,11 +12,10 @@
 #include "ControlServer.h"
 #include "Gestures/GesturePipeline.h"
 #include "HandRegion.h"
-#include "HandView.h"
 #include "ImagePreprocessing.h"
 #include "Kernel/HandModels.h"
 #include "Kernel/HandTracker.h"
-#include "Kernel/RealMouseBlocker.h"
+#include "Kernel/HandOnlyMode.h"
 #include "Kernel/ScreenHints.h"
 #include "Log.h"
 #include "PreviewFrame.h"
@@ -64,6 +64,7 @@ namespace seentax
                         Calibrate(nullptr, nullptr);
                         m_parts.hints.ShowDistance(HandDistance::Unknown); // no picture for a second: the camera stopped
                         BlockRealMouse(false);
+                        m_handSeenAt = Clock::now(); // otherwise waking from a long sleep would turn tracking off
                     }
                     Report();
                 }
@@ -78,9 +79,13 @@ namespace seentax
                 }
                 m_device = device;
                 m_parts.models.UseDevice(device);
-                const auto name = m_parts.models.DeviceName();
-                Log("Inference device {}: the models run on {}", NameOf(device, kInferenceDeviceNames), name);
-                m_parts.shared.inferenceText = std::make_shared<const std::string>(name);
+                Log("Inference device {}: the models run on {}", NameOf(device, kInferenceDeviceNames), m_parts.models.DeviceName());
+                ShowDevice();
+            }
+
+            void ShowDevice()
+            {
+                m_parts.shared.inferenceText = std::make_shared<const std::string>(m_parts.models.DeviceName());
                 m_parts.controlPanel.StateChanged();
             }
 
@@ -92,7 +97,6 @@ namespace seentax
                 NoteHandCheck(wasFollowing);
                 BlockRealMouse(m_last.handFound && settings.blockRealMouse);
                 MeasureDistance(frame);
-                CheckView(frame, settings.busyHandCheck);
                 m_parts.hints.ShowDistance(m_distance.Distance());
                 Calibrate(&m_last, &frame);
                 m_parts.gestures.Track({ frame, m_last, settings, m_distance.Distance(), HoldReasonNow() });
@@ -130,14 +134,36 @@ namespace seentax
             void FindHands(const CameraFrame& frame)
             {
                 const auto image = frame.View();
-                m_last = m_parts.tracker.Process(image, frame.capturedAt);
-                if (m_parts.gestures.WantsOtherHand(m_last, frame.capturedAt))
+                try
                 {
-                    m_parts.tracker.FindOtherHand(image, frame.capturedAt, m_last);
+                    SimulateGpuFailure();
+                    m_last = m_parts.tracker.Process(image, frame.capturedAt);
                 }
-                else
+                catch (const std::exception& error)
                 {
-                    m_parts.tracker.ForgetOtherHand();
+                    if (!m_parts.models.UsesGpu())
+                    {
+                        throw;
+                    }
+                    Log("The GPU failed, so the models move to the CPU: {}", error.what());
+                    UseCpuInstead();
+                    m_last = m_parts.tracker.Process(image, frame.capturedAt);
+                }
+            }
+
+            // Leaves m_device alone, or the next frame would go straight back to the broken GPU.
+            void UseCpuInstead()
+            {
+                m_parts.models.UseDevice(InferenceDevice::Cpu);
+                Log("The models now run on {}", m_parts.models.DeviceName());
+                ShowDevice();
+            }
+
+            void SimulateGpuFailure() const
+            {
+                if (m_parts.simulatedGpuFailure.Open() && m_parts.models.UsesGpu())
+                {
+                    throw std::runtime_error("Simulated GPU failure (--fail-gpu-after)");
                 }
             }
 
@@ -166,11 +192,11 @@ namespace seentax
                 }
                 if (block)
                 {
-                    m_parts.realMouse.HandFollowed();
+                    m_parts.handOnlyMode.HandFollowed();
                 }
                 else
                 {
-                    m_parts.realMouse.Release();
+                    m_parts.handOnlyMode.Release();
                 }
             }
 
@@ -186,27 +212,6 @@ namespace seentax
                 m_distance.Update(square, frame.capturedAt);
             }
 
-            // Holds the pointer for a busy hand: one holding something, turned sideways or half out of view.
-            // Off in the settings, it judges no hand, so nothing is held.
-            void CheckView(const CameraFrame& frame, bool on)
-            {
-                const auto before = m_view.Problem();
-                if (on && m_last.handFound && m_last.model)
-                {
-                    m_view.Update(HandView{ .allInside = AllInside(m_last.landmarks, frame.width, frame.height),
-                                            .facing = PalmFacing(m_last.model->worldLandmarks) });
-                }
-                else
-                {
-                    m_view.Update(std::nullopt);
-                }
-                const auto after = m_view.Problem();
-                if (m_last.handFound && after != before)
-                {
-                    Log("         {}", after ? std::format("pointer held: {}", Describe(*after)) : std::string("pointer free: whole hand in view"));
-                }
-            }
-
             // The kernel's gate: while recentering, or at a distance where tracking isn't reliable, the hand
             // mustn't drive input, whatever the gestures are.
             std::optional<HoldReason> HoldReasonNow() const
@@ -218,10 +223,6 @@ namespace seentax
                 if (WrongDistance(m_distance.Distance()))
                 {
                     return HoldReason::WrongDistance;
-                }
-                if (const auto problem = m_view.Problem())
-                {
-                    return *problem == HandViewProblem::PartlyOutside ? HoldReason::PartlyOutside : HoldReason::PalmTurned;
                 }
                 return std::nullopt;
             }
@@ -362,7 +363,6 @@ namespace seentax
             TrackingInterval m_interval;
             TrackedFrame m_last;
             HandDistanceMeter m_distance;
-            HandViewGate m_view;
             Clock::time_point m_handSeenAt = Clock::now(); // or when tracking started: PauseWhenIdle counts from it
             IdlePause m_idlePause = IdlePause::Never;
             Clock::time_point m_started = Clock::now();

@@ -26,7 +26,6 @@ namespace seentax
         constexpr UINT kExitCommand = 1;
         constexpr UINT kTrackingCommand = 2;
         constexpr UINT kSettingsCommand = 3;
-        constexpr UINT kInstructionsCommand = 4;
 
         NOTIFYICONDATAW IconData(HWND window)
         {
@@ -96,10 +95,6 @@ namespace seentax
         {
             Log("Couldn't load the SeenTax icon, so the tray shows the standard app icon");
         }
-        if (FAILED(LoadIconMetric(instance, MAKEINTRESOURCEW(IDI_ICON1), LIM_LARGE, &m_largeIcon)))
-        {
-            m_largeIcon = nullptr;
-        }
         if (!AddIcon())
         {
             Log("No tray icon yet: the taskbar isn't running. It's added when the taskbar starts.");
@@ -112,7 +107,6 @@ namespace seentax
         Shell_NotifyIconW(NIM_DELETE, &data);
         DestroyWindow(m_window);
         DestroyIcon(m_icon);
-        DestroyIcon(m_largeIcon);
     }
 
     void TrayIcon::ShowState(bool trackingOn, bool cameraFailed)
@@ -127,16 +121,7 @@ namespace seentax
 
     void TrayIcon::ShowError(std::wstring_view text)
     {
-        m_onNoticeClicked = nullptr;
         Notify(kTitle, text, NIIF_ERROR);
-    }
-
-    // Windows says only that "the" notification was clicked, so a click belongs to the newest one. It's kept after
-    // the notification times out, because Windows moves it to the notification center, where it may still be clicked.
-    void TrayIcon::ShowNotice(std::wstring_view title, std::wstring_view text, std::function<void()> onClick)
-    {
-        m_onNoticeClicked = std::move(onClick);
-        Notify(title, text, (m_largeIcon ? NIIF_USER | NIIF_LARGE_ICON : NIIF_INFO) | NIIF_NOSOUND);
     }
 
     void TrayIcon::Notify(std::wstring_view title, std::wstring_view text, DWORD flags)
@@ -144,7 +129,6 @@ namespace seentax
         auto data = IconData(m_window);
         data.uFlags = NIF_INFO;
         data.dwInfoFlags = flags;
-        data.hBalloonIcon = m_largeIcon;
         CopyText(data.szInfoTitle, title);
         CopyText(data.szInfo, text);
         const bool accepted = Shell_NotifyIconW(NIM_MODIFY, &data) != FALSE;
@@ -173,7 +157,7 @@ namespace seentax
         {
             return L"SeenTax Engine: hand tracking off";
         }
-        return m_cameraFailed ? L"SeenTax Engine: the camera didn't start" : L"SeenTax Engine: hand tracking on";
+        return m_cameraFailed ? L"SeenTax Engine: the camera isn't working" : L"SeenTax Engine: hand tracking on";
     }
 
     void TrayIcon::ShowMenu(POINT at)
@@ -181,10 +165,8 @@ namespace seentax
         const std::unique_ptr<std::remove_pointer_t<HMENU>, MenuDeleter> menu(CreatePopupMenu());
         AppendMenuW(menu.get(), MF_STRING | (m_trackingOn ? MF_CHECKED : MF_UNCHECKED), kTrackingCommand, L"Hand tracking");
         AppendMenuW(menu.get(), MF_SEPARATOR, 0, nullptr);
-        // Like the toolbar's buttons, these two work only while hand tracking is on.
-        const UINT windowItem = MF_STRING | (m_trackingOn ? MF_ENABLED : MF_GRAYED);
-        AppendMenuW(menu.get(), windowItem, kSettingsCommand, L"Settings");
-        AppendMenuW(menu.get(), windowItem, kInstructionsCommand, L"How to use SeenTax");
+        // Like the toolbar's Settings button, this works only while hand tracking is on.
+        AppendMenuW(menu.get(), MF_STRING | (m_trackingOn ? MF_ENABLED : MF_GRAYED), kSettingsCommand, L"Settings");
         AppendMenuW(menu.get(), MF_SEPARATOR, 0, nullptr);
         AppendMenuW(menu.get(), MF_STRING, kExitCommand, L"Exit");
         // Without these two the menu doesn't close when you click somewhere else (documented for TrackPopupMenu).
@@ -215,11 +197,6 @@ namespace seentax
                 ShowMenu({ GET_X_LPARAM(wParam), GET_Y_LPARAM(wParam) });
             }
             LogNotificationEvent(event);
-            if (event == NIN_BALLOONUSERCLICK && m_onNoticeClicked)
-            {
-                const auto onClick = m_onNoticeClicked; // a copy: the action may show a notice of its own
-                onClick();
-            }
             return 0;
         }
         if (message == m_taskbarCreated)
@@ -243,9 +220,6 @@ namespace seentax
             return true;
         case kSettingsCommand:
             m_actions.openSettings();
-            return true;
-        case kInstructionsCommand:
-            m_actions.openInstructions();
             return true;
         case kExitCommand:
             m_actions.exit();

@@ -1,5 +1,6 @@
 #include "Camera.h"
 
+#include <chrono>
 #include <cstdlib>
 #include <format>
 #include <mutex>
@@ -27,6 +28,9 @@ namespace seentax
         std::mutex mutex;
         bool stopped = false;
         bool reportedError = false;
+        bool hasPicture = false;
+        std::chrono::steady_clock::time_point aliveAt = std::chrono::steady_clock::now(); // last picture, or the start if none came yet
+        std::optional<std::string> failure;
         Camera::FrameHandler onFrame;
     };
 
@@ -40,6 +44,7 @@ namespace seentax
 
         // The models only see 192 and 224 px squares, so small frames are enough.
         constexpr int kPreferredWidth = 640;
+        constexpr std::chrono::seconds kStopTimeout{ 2 };
         constexpr double kMinFrameRate = 29.0; // cameras often report 29.97 for "30 fps"
 
         struct ColorSource
@@ -197,6 +202,8 @@ namespace seentax
                     auto rgbFrame = ToRgbFrame(bitmap);
                     rgbFrame.capturedAt = CaptureTime(frame.SystemRelativeTime());
                     delivery.onFrame(std::move(rgbFrame));
+                    delivery.hasPicture = true;
+                    delivery.aliveAt = std::chrono::steady_clock::now();
                 }
             }
             catch (...)
@@ -252,6 +259,10 @@ namespace seentax
         settings.MemoryPreference(MediaCaptureMemoryPreference::Cpu);    // frames we can read, not GPU textures
         settings.StreamingCaptureMode(StreamingCaptureMode::Video);       // no microphone
         m_capture = MediaCapture();
+        m_capture.Failed([delivery = m_delivery](const MediaCapture&, const MediaCaptureFailedEventArgs& args) {
+            std::scoped_lock lock(delivery->mutex);
+            delivery->failure = std::format("{} (0x{:08X})", winrt::to_string(args.Message()), args.Code());
+        });
         co_await m_capture.InitializeAsync(settings);
 
         // Many cameras slow down in dim light to brighten the picture; a pointer needs the steady rate more.
@@ -282,11 +293,36 @@ namespace seentax
             throw std::runtime_error(std::format("The camera didn't start (MediaFrameReaderStartStatus {})", static_cast<int>(status)));
         }
 
+        {
+            std::scoped_lock lock(m_delivery->mutex);
+            m_delivery->aliveAt = std::chrono::steady_clock::now();
+        }
+
         m_name = std::wstring(source->group.DisplayName());
         m_description = std::format("{}: {} x {} at {:.0f} fps ({}){}{}", winrt::to_string(m_name), format.VideoFormat().Width(),
                                     format.VideoFormat().Height(), FrameRate(format), winrt::to_string(format.Subtype()),
                                     steadyFrameRate ? "" : "; it may slow down in dim light",
                                     chosenCamera ? "" : "; the chosen camera isn't connected, so this one is used");
+    }
+
+    bool Camera::HasPicture() const
+    {
+        std::scoped_lock lock(m_delivery->mutex);
+        return m_delivery->hasPicture;
+    }
+
+    std::optional<std::string> Camera::Problem() const
+    {
+        std::scoped_lock lock(m_delivery->mutex);
+        if (m_delivery->failure)
+        {
+            return m_delivery->failure;
+        }
+        if (std::chrono::steady_clock::now() - m_delivery->aliveAt > kNoPictureAfter)
+        {
+            return std::format("No picture from the camera for {} seconds", kNoPictureAfter.count());
+        }
+        return std::nullopt;
     }
 
     void Camera::Stop()
@@ -299,7 +335,11 @@ namespace seentax
         if (m_reader)
         {
             m_reader.FrameArrived(m_frameArrivedToken);
-            m_reader.StopAsync().get();
+            // Don't wait forever: an unplugged camera may never answer.
+            if (m_reader.StopAsync().wait_for(kStopTimeout) != winrt::Windows::Foundation::AsyncStatus::Completed)
+            {
+                Log("The camera didn't stop cleanly");
+            }
             m_reader.Close();
             m_reader = nullptr;
         }

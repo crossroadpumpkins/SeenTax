@@ -5,7 +5,7 @@
 #include <format>
 #include <string>
 
-#include "Kernel/Cursor.h"
+#include "Kernel/Executors/Cursor.h"
 #include "Kernel/DisplayClock.h"
 #include "Log.h"
 #include "Timing.h"
@@ -108,11 +108,7 @@ namespace seentax
                 m_hints.ShowLabel(LabelFor(ongoing), std::nullopt);
             }
         }
-        if (event == GestureEvent::Screenshot)
-        {
-            m_hints.HideLabel(); // so it's not in the picture
-        }
-        else if (const auto text = LabelFor(event); !text.empty())
+        if (const auto text = LabelFor(event); !text.empty())
         {
             m_hints.ShowLabel(text, kClickLabelTime);
         }

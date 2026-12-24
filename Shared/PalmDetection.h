@@ -47,18 +47,12 @@ namespace seentax
         Point2 Keypoint(PalmKeypoint id) const { return keypoints[static_cast<std::size_t>(id)]; }
     };
 
-    // The 2016 fixed grid points ("anchors") detections are relative to, 0..1.
     std::vector<Point2> PalmAnchors();
 
-    // Raw outputs to detections in model-input pixels, keeping scores of at least minScore. Nullopt if a
-    // buffer doesn't hold one entry per anchor.
     std::optional<std::vector<PalmDetection>> DecodePalms(std::span<const float> rawBoxes, std::span<const float> rawScores,
                                                           std::span<const Point2> anchors, float minScore);
 
-    // Non-max suppression: many neighboring anchors fire around one palm, so keep the best and drop any
-    // detection overlapping a kept one by more than maxOverlap (intersection over union). Best first.
     std::vector<PalmDetection> SuppressOverlaps(std::vector<PalmDetection> detections, float maxOverlap);
 
-    // From the detector's input square back to image pixels.
     PalmDetection PalmToImage(const PalmDetection& palm, const SquareRegion& inputRegion, int inputSize);
 }

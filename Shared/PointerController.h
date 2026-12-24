@@ -9,7 +9,6 @@
 #include <string_view>
 
 #include "CursorMapping.h"
-#include "FrameGesture.h"
 #include "ImagePreprocessing.h"
 #include "InputCommand.h"
 #include "Pinch.h"
@@ -21,44 +20,30 @@ namespace seentax
     enum class Trigger : std::uint8_t
     {
         IndexPinch,
-        MiddlePinch,
         Fist,
     };
 
-    inline constexpr std::size_t kTriggerCount = 3;
+    inline constexpr std::size_t kTriggerCount = 2;
 
     constexpr std::size_t SlotOf(Trigger trigger)
     {
         return static_cast<std::size_t>(trigger);
     }
 
-    constexpr Trigger TriggerOf(PinchFinger finger)
-    {
-        return finger == PinchFinger::Middle ? Trigger::MiddlePinch : Trigger::IndexPinch;
-    }
-
-    constexpr PinchFinger FingerOf(Trigger trigger)
-    {
-        return trigger == Trigger::MiddlePinch ? PinchFinger::Middle : PinchFinger::Index;
-    }
-
-    // One camera frame's hand; positions are fractions 0..1 of the desktop.
     struct PointerSample
     {
         SteadyTime capturedAt;
-        bool handPresent = false; // also false while cursor control is off
-        Point2 position;          // smoothed
-        Point2 velocity;          // desktop widths and heights per second
-        std::array<bool, kPinchFingerCount> pinched{};
-        std::array<float, kPinchFingerCount> pinchRatio{};
+        bool handPresent = false;
+        Point2 position;
+        Point2 hand; // like position, but not clamped to the screen or slowed down
+        Point2 velocity; // desktop widths and heights per second
+        bool pinched = false;
+        float pinchRatio = 0.0f;
         bool fist = false;
         bool nearlyFist = false;
-        bool framed = false;
-        float handHeight = 0.0f;
         float activeAreaSize = kDefaultActiveArea.right - kDefaultActiveArea.left;
     };
 
-    // What became of a pinch, for the log and the preview.
     enum class GestureEvent
     {
         None,
@@ -66,7 +51,6 @@ namespace seentax
         RightClick,
         DoubleClick,
         MinimizeWindow,
-        Screenshot,
         Scroll,
         Hold,
         LetGo,
@@ -74,7 +58,7 @@ namespace seentax
         HeldTooLong,
         HandMoving,
         LooksLikeFist,
-        TooSoon, // right after the hand appeared
+        TooSoon,
         HandLost,
         NoAction,
     };
@@ -91,13 +75,11 @@ namespace seentax
             return "double click";
         case GestureEvent::MinimizeWindow:
             return "minimize window";
-        case GestureEvent::Screenshot:
-            return "screenshot";
         case GestureEvent::Scroll:
             return "scroll";
         case GestureEvent::Hold:
             return "press and hold";
-        case GestureEvent::LetGo:
+        case GestureEvent::LetGo:   
             return "let go";
         case GestureEvent::LetGoHandLost:
             return "let go: hand lost";
@@ -124,7 +106,6 @@ namespace seentax
         return event == GestureEvent::LeftClick || event == GestureEvent::RightClick || event == GestureEvent::DoubleClick;
     }
 
-    // The words next to the pointer for a moment after an action; empty for events that do nothing on screen.
     constexpr std::wstring_view LabelFor(GestureEvent event)
     {
         switch (event)
@@ -138,24 +119,25 @@ namespace seentax
         case GestureEvent::MinimizeWindow:
             return L"Minimize";
         default:
-            return {}; // a screenshot gets none: the label would be in the picture
+            return {};
         }
     }
 
-    // What a pinch is doing for as long as it lasts.
     enum class OngoingGesture : std::uint8_t
     {
         None,
-        Holding,  // the left button is down and the cursor stays put
-        Dragging, // the left button is down and the cursor follows the hand
+        LongPress,
+        Holding,
+        Dragging,
         Scrolling,
     };
 
-    // The words next to the pointer while it lasts.
     constexpr std::wstring_view LabelFor(OngoingGesture ongoing)
     {
         switch (ongoing)
         {
+        case OngoingGesture::LongPress:
+            return L"Right click or drag";
         case OngoingGesture::Holding:
             return L"Holding";
         case OngoingGesture::Dragging:
@@ -173,9 +155,11 @@ namespace seentax
         Tap,
         DoubleTap,
         Hold,
+        HoldAndMove,
+        Move,
     };
 
-    inline constexpr std::size_t kGestureCount = 3;
+    inline constexpr std::size_t kGestureCount = 5;
 
     enum class PointerAction : std::uint8_t
     {
@@ -192,44 +176,37 @@ namespace seentax
     using TriggerGestures = std::array<std::optional<PointerAction>, kGestureCount>;
     using GestureMap = std::array<TriggerGestures, kTriggerCount>;
 
-    // What to do with the real cursor now: move first, then the button.
     struct PointerCommand
     {
         std::optional<Point2> moveTo;
         ButtonAction button = ButtonAction::None;
         GestureEvent event = GestureEvent::None;
         SystemAction system = SystemAction::None;
-        int wheelNotches = 0;
+        int wheelDelta = 0;
 
-        // The part the kernel's CommandExecutor carries out; `event` is only for the log and the preview.
-        InputCommand Input() const { return { moveTo, button, wheelNotches, system }; }
+        InputCommand Input() const { return { moveTo, button, wheelDelta, system }; }
     };
 
-    // Moves the cursor once per display refresh and turns pinches and the fist into the actions bound to them.
-    // The cursor stays frozen from the start of a pinch until the gesture is decided. When a double tap is
-    // bound, a tap waits out the double-tap window, so a double tap doesn't also tap.
     class PointerController
     {
     public:
-        static constexpr std::chrono::milliseconds kMaxTapDuration{ 600 }; // a first pinch held longer holds the button
-        static constexpr std::chrono::milliseconds kDoubleTapWindow{ 300 }; // from letting go to the second pinch
-        // Plus this many camera frames: the let-go is seen a few frames late, and a slow camera has few to spare.
+        static constexpr std::chrono::milliseconds kMaxTapDuration{ 1000 }; // a release can be noticed up to 0.5 s late
+        static constexpr std::chrono::milliseconds kDoubleTapWindow{ 700 }; // delays every left click; some recorded double taps took 1.0 s
         static constexpr float kDoubleTapWindowFrames = 2.0f;
-        // In a quick double tap the second pinch is often shallower than the first (0.38-0.40 in the 2026-12-11
-        // log), so while one is expected it may start below this instead of PinchDetector::kPressBelow.
-        static constexpr float kSecondPinchBelow = 0.42f;
+        static constexpr float kSecondPinchBelow = 0.42f; // a double tap's second pinch is shallower
         static_assert(kSecondPinchBelow > PinchDetector::kPressBelow && kSecondPinchBelow < PinchDetector::kReleaseAbove);
-        static constexpr std::chrono::milliseconds kPinchLookBack{ 100 };   // clicks land where the hand was just before the pinch
-        static constexpr std::chrono::milliseconds kSettleTime{ 300 };      // the first frames of a hand are the least reliable
-        static constexpr float kMaxPinchStartSpeed = 0.35f;                 // camera picture widths per second
-        static constexpr float kDragDistance = 0.014f;                      // well above how far the knuckles shift in a pinch
-        static constexpr std::chrono::milliseconds kSampleTimeout{ 500 };   // older than this, the camera stopped: no hand
+        static constexpr std::chrono::milliseconds kPinchLookBack{ 100 }; // clicks land where the hand was just before the pinch
+        static constexpr std::chrono::milliseconds kSettleTime{ 300 }; // the first frames of a hand are the least reliable
+        static constexpr float kMaxPinchStartSpeed = 0.24f; // camera picture widths per second
+        static constexpr float kDragDistance = 0.014f; // must stay above how far the knuckles shift in a pinch
+        static constexpr std::chrono::milliseconds kSampleTimeout{ 500 };
         static constexpr std::chrono::milliseconds kMaxPrediction{ 40 };
-        // Prediction fades in between these speeds; below them the speed is mostly tracking noise.
-        static constexpr float kPredictionStartSpeed = 0.21f;
-        static constexpr float kPredictionFullSpeed = 0.7f;
+        static constexpr float kPredictionStartSpeed = 0.12f; // slower than this is mostly tracking noise
+        static constexpr float kPredictionFullSpeed = 0.57f;
         static constexpr std::chrono::milliseconds kMaxFistTapDuration{ 500 };
-        static constexpr float kScrollNotchesPerCameraHeight = 40.0f;
+        static constexpr float kNotchesPerScreen = 20.0f;
+        static constexpr float kScrollSlack = 0.15f;
+        static constexpr std::chrono::milliseconds kAreaMoveWait{ 200 };
         static constexpr std::chrono::milliseconds kLostHandGrace{ 350 };
         static constexpr float kPartlyOpenRise = 0.18f;
         static constexpr std::chrono::milliseconds kPartlyOpenFor{ 300 };
@@ -237,14 +214,12 @@ namespace seentax
         static constexpr std::chrono::milliseconds kGripFollowing{ 1000 };
         static constexpr float kGlideFrames = 1.2f;
         static constexpr std::chrono::milliseconds kMaxGlideGap{ 500 };
-        static constexpr float kMovingHandSpeed = 0.15f;
+        static constexpr float kMovingHandSpeed = 0.075f;
 
         void SetGestures(const GestureMap& gestures) { m_gestures = gestures; }
 
-        // Call once per display refresh, with the newest camera sample if one arrived since.
         PointerCommand Update(std::optional<PointerSample> sample, SteadyTime now);
 
-        // A hand in view or a gesture in progress: there's work on every refresh.
         bool Active() const;
 
         bool FollowsMovingHand() const;
@@ -255,13 +230,15 @@ namespace seentax
         enum class State
         {
             Following,
-            FirstPinch,            // frozen; a tap if let go in time
-            WaitingForSecondPinch, // frozen; a tap unless a second pinch follows
-            SecondPinch,           // frozen; a double tap if let go in time
-            Holding,               // left button down, frozen until the hand moves
-            Dragging,              // left button down, following
-            IgnoringPinch,         // following; this pinch can't click
+            FirstPinch,
+            WaitingForSecondPinch,
+            SecondPinch,
+            LongPress,
+            Holding,
+            Dragging,
+            IgnoringPinch,
             Scrolling,
+            AfterScroll,
         };
 
         PointerCommand Decide(std::optional<PointerSample> sample, SteadyTime now);
@@ -280,41 +257,52 @@ namespace seentax
         std::optional<PointerAction> ActionFor(Gesture gesture) const;
         PointerCommand Perform(Gesture gesture, SteadyTime now);
         PointerCommand StartHold(bool moved, const PointerSample& latest, SteadyTime now);
+        PointerCommand PressButton(bool moved, const PointerSample& latest, SteadyTime now);
+        PointerCommand WhileLongPressed(const PointerSample& latest, SteadyTime now);
         PointerCommand Click(PointerAction action) const;
         PointerCommand WhileHeld(const PointerSample& latest, SteadyTime now);
-        PointerCommand StartScroll(const PointerSample& latest, SteadyTime now);
+        PointerCommand StartScroll(SteadyTime now);
         PointerCommand WhileScrolling(const PointerSample& latest, SteadyTime now);
-        bool CursorFollowsHand() const;
-        bool StillClosed(const PointerSample& sample) const;
+        PointerCommand ScrollSmoothly(float handHeight, const PointerSample& latest, SteadyTime now);
+        PointerCommand WaitForArea(const PointerSample& latest, SteadyTime now);
+        bool CursorFollowsHand() 
+            const;
+        bool StillClosed(const PointerSample& sample) 
+            const;
         void BeginPinch(const PointerSample& latest);
         void TrackPinch(const PointerSample& sample);
         bool StillPinched() const;
         bool HandGone(const PointerSample& latest, SteadyTime now);
-        PointerCommand Ignore(GestureEvent reason, const PointerSample& latest, SteadyTime now);
+        PointerCommand Ignore(GestureEvent reason, 
+            const PointerSample& latest, SteadyTime now);
         PointerCommand Cancel(SteadyTime now);
-        bool MovedAway(const PointerSample& latest) const;
+        bool MovedAway(const PointerSample& latest) 
+            const;
         void Remember(const PointerSample& sample);
         void NoteFrameInterval(const PointerSample& sample);
         void Enter(State state, SteadyTime now);
-        Point2 PositionBefore(SteadyTime time) const;
+        Point2 PositionBefore(SteadyTime time) 
+            const;
 
-        std::deque<PointerSample> m_history; // the last half second
+        std::deque<PointerSample> m_history;
         SteadyTime m_presentSince{};
         State m_state = State::Following;
         SteadyTime m_stateSince{};
         GestureMap m_gestures{};
         Trigger m_trigger = Trigger::IndexPinch;
-        Point2 m_spot;       // where the gesture clicks or presses
-        Point2 m_pinchStart; // the hand when the pinch began
+        Point2 m_spot;
+        Point2 m_pinchStart;
         float m_pinchValue = 0.0f;
         float m_grip = 0.0f;
         int m_framesOpen = 0;
         std::optional<SteadyTime> m_partlyOpenSince;
         SteadyTime m_pinchSampleAt{};
-        float m_scrollFrom = 0.0f;
-        int m_notchesSent = 0;
+        int m_wheelSent = 0;
+        float m_wheelGoal = 0.0f;
+        float m_wheelGlideFrom = 0.0f;
+        SteadyTime m_wheelGlideStart{};
+        SteadyTime m_wheelSample{};
         std::optional<SteadyTime> m_handMissingSince;
-        FrameDetector m_frame;
         std::optional<Point2> m_sent;
         SteadyTime m_sentAt{};
         Point2 m_glideFrom;

@@ -6,14 +6,12 @@
 
 namespace seentax
 {
-    // Wakes once per displayed frame: on the compositor clock (DCompositionWaitForCompositorClock) when
-    // Windows has one (Windows 11), otherwise on a high-resolution timer at `refreshRateHz`. Use it on one thread.
+    // Compositor clock where Windows has one, else a high-resolution timer; one thread only.
     class DisplayClock
     {
     public:
         explicit DisplayClock(int refreshRateHz);
 
-        // Blocks until the next displayed frame; returns when it began.
         Clock::time_point WaitForNextFrame();
 
         // After waiting on something else: the next frame counts from now.

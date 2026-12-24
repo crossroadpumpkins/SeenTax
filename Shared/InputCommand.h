@@ -20,17 +20,16 @@ namespace seentax
     {
         None,
         MinimizeWindow,
-        Screenshot,
     };
 
-    // What the kernel's CommandExecutor does with the real mouse and Windows, in this order: move, button,
-    // wheel, system action. Positions are fractions 0..1 of the desktop. A gesture pipeline decides these;
-    // the executor never knows which gesture asked for them.
+    inline constexpr int kWheelNotch = 120; // WHEEL_DELTA
+
+    // A gesture pipeline decides these; the executor never knows which gesture asked.
     struct InputCommand
     {
         std::optional<Point2> moveTo;
         ButtonAction button = ButtonAction::None;
-        int wheelNotches = 0;
+        int wheelDelta = 0; // kWheelNotch per notch, negative scrolls down; less than a notch scrolls smoothly
         SystemAction system = SystemAction::None;
     };
 }

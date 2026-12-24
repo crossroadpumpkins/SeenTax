@@ -11,9 +11,7 @@
 
 namespace winrt::SeenTax::implementation
 {
-    // How to use SeenTax: a card for each gesture with a practice area that reacts to the mouse input the gesture
-    // makes, next to the camera view. Like the settings window it doesn't use the Engine's control pipe: the toolbar
-    // (MainWindow) passes each Engine state on. The camera view has the preview pipe open while this window is.
+    // Gets Engine state from the toolbar (MainWindow), not from the control pipe.
     struct InstructionsWindow : InstructionsWindowT<InstructionsWindow>
     {
         InstructionsWindow() = default;
@@ -21,7 +19,6 @@ namespace winrt::SeenTax::implementation
         // Named XAML elements only exist after the base InitializeComponent, so setup happens here.
         void InitializeComponent();
 
-        // For the toolbar, on the UI thread.
         void ShowConnected(bool connected);
         void ApplySettings(seentax::EngineState const& state);
         void ShowStatus(seentax::EngineState const& state);
@@ -52,7 +49,7 @@ namespace winrt::SeenTax::implementation
         void ShowPoses(seentax::PoseBindings const& poses);
         void MoveSquare(double right, double down);
         void OnScrolled();
-        // A window subclass procedure (SetWindowSubclass): it sees each of this window's messages first.
+        // Window subclass procedure: it sees this window's messages first.
         static LRESULT CALLBACK WatchMessages(HWND window, UINT message, WPARAM wParam, LPARAM lParam, UINT_PTR id, DWORD_PTR self);
         bool CatchMinimize();
 

@@ -4,10 +4,14 @@
 #include "MainWindow.g.cpp"
 #endif
 
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <limits>
 #include <span>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -16,6 +20,7 @@
 #include <winrt/Windows.Graphics.h>
 
 #include "Applying.h"
+#include "Shortcut.h"
 #include "WindowPlacement.h"
 
 using namespace winrt;
@@ -25,13 +30,79 @@ using namespace Microsoft::UI::Xaml::Controls;
 
 namespace
 {
+    using seentax::CalibrationStatus;
+    using seentax::CameraStatus;
     using seentax::Change;
+    using seentax::PointerAction;
+    using seentax::Pose;
     using seentax::Settings;
+    using winrt::Windows::ApplicationModel::StartupTask;
+    using winrt::Windows::ApplicationModel::StartupTaskState;
 
     // In DIPs (1/96 inch). The width is a first guess, used until the toolbar has loaded and can be measured.
-    constexpr double kEstimatedToolbarWidth = 302;
+    constexpr double kEstimatedToolbarWidth = 242;
     constexpr double kToolbarHeight = 48; // the Toolbar grid's height in MainWindow.xaml
     constexpr double kScreenTopMargin = 12; // as far below the top of the screen as Snipping Tool's capture bar
+
+    constexpr wchar_t kStartupTaskId[] = L"SeenTaxEngine"; // the TaskId of the startup task in Package.appxmanifest
+    constexpr std::array<std::wstring_view, 3> kDeviceLabels{ L"Auto", L"CPU", L"GPU" };     // in InferenceDevice order
+    constexpr std::array<std::wstring_view, 4> kIdlePauseLabels{ L"Never", L"After 5 minutes", L"After 10 minutes",
+                                                                 L"After 30 minutes" }; // in IdlePause order
+
+    // Each action takes one pose besides Off (Allows), so its menu item is a plain on/off.
+    Pose PoseFor(PointerAction action)
+    {
+        for (std::size_t i = 1; i < seentax::kPoseCount; ++i)
+        {
+            if (seentax::Allows(action, static_cast<Pose>(i)))
+            {
+                return static_cast<Pose>(i);
+            }
+        }
+        return Pose::Off;
+    }
+
+    bool StartsWithWindows(StartupTaskState state)
+    {
+        return state == StartupTaskState::Enabled || state == StartupTaskState::EnabledByPolicy;
+    }
+
+    // Some states only Windows Settings or the organization can change; the app may not even ask.
+    std::wstring StartupText(StartupTaskState state)
+    {
+        switch (state)
+        {
+        case StartupTaskState::DisabledByUser:
+            return L"Start with Windows (turned off in Windows Settings > Apps > Startup)";
+        case StartupTaskState::DisabledByPolicy:
+        case StartupTaskState::EnabledByPolicy:
+            return L"Start with Windows (set by your organization)";
+        default:
+            return L"Start with Windows";
+        }
+    }
+
+    std::wstring RecenterText(seentax::EngineState const& state)
+    {
+        switch (state.calibration)
+        {
+        case CalibrationStatus::Running:
+            return std::format(L"Recenter pointer: hold your hand still, {}", state.calibrationSecondsLeft);
+        case CalibrationStatus::Done:
+            return L"Recenter pointer (done)";
+        case CalibrationStatus::NoHand:
+            return L"Recenter pointer (no hand in view, nothing changed)";
+        case CalibrationStatus::None:
+            break;
+        }
+        return L"Recenter pointer";
+    }
+
+    std::wstring ShortcutText(seentax::EngineState const& state)
+    {
+        const auto keys = seentax::ToText(seentax::ShortcutOrDefault(state.settings.trackingShortcut));
+        return L"Turn hand tracking on or off: " + keys + (state.shortcutTaken ? L" (another app uses these keys)" : L"");
+    }
 }
 
 namespace winrt::SeenTax::implementation
@@ -40,7 +111,9 @@ namespace winrt::SeenTax::implementation
     {
         MainWindowT::InitializeComponent();
         SetUpToolbarWindow();
+        FillChoiceMenus();
         ListenToControls();
+        ShowStartupTask();
         ConnectToEngine();
     }
 
@@ -65,10 +138,7 @@ namespace winrt::SeenTax::implementation
         m_toolbarWidth = kEstimatedToolbarWidth;
         FitWindowToContent();
         MoveToTopCenter();
-        Toolbar().Loaded([this](IInspectable const&, RoutedEventArgs const&) {
-            m_toolbarWidth = MeasureToolbarWidth();
-            FitWindowToContent();
-        });
+        Toolbar().Loaded([this](IInspectable const&, RoutedEventArgs const&) { FitWindowToToolbar(); });
     }
 
     // AppWindow works in physical pixels. Before the content has loaded, the window is still on the main
@@ -106,6 +176,12 @@ namespace winrt::SeenTax::implementation
         window.MoveAndResize({ position.X + (size.Width - width) / 2, position.Y, width, height });
     }
 
+    void MainWindow::FitWindowToToolbar()
+    {
+        m_toolbarWidth = MeasureToolbarWidth();
+        FitWindowToContent();
+    }
+
     // Where Snipping Tool's capture bar is: the top middle of the screen.
     void MainWindow::MoveToTopCenter()
     {
@@ -118,18 +194,55 @@ namespace winrt::SeenTax::implementation
     void MainWindow::ListenToControls()
     {
         TrackingSelector().SelectionChanged([this](SelectorBar const&, SelectorBarSelectionChangedEventArgs const&) { OnTrackingChosen(); });
-        // Click, not Checked: only the user raises it, so applying the Engine's state doesn't send it back.
-        PrecisionButton().Click([this](IInspectable const&, RoutedEventArgs const&) {
-            Send(Change<&Settings::precisionMode>(unbox_value_or<bool>(PrecisionButton().IsChecked(), false)));
-        });
-        SettingsButton().Click([this](IInspectable const&, RoutedEventArgs const&) { OpenSettings(); });
-        InstructionsButton().Click([this](IInspectable const&, RoutedEventArgs const&) { OpenInstructions(); });
         CloseButton().Click([this](IInspectable const&, RoutedEventArgs const&) { Close(); });
-        // The toolbar is the app: closing it closes the other windows too.
-        Closed([this](IInspectable const&, WindowEventArgs const&) {
-            CloseSettings();
-            CloseInstructions();
+        ListenToSettingsMenu();
+    }
+
+    // Click, not Checked: only the user raises it, so applying the Engine's state doesn't send it back.
+    void MainWindow::ListenToSettingsMenu()
+    {
+        for (const auto& entry : PoseItems())
+        {
+            entry.item.Click([this](IInspectable const&, RoutedEventArgs const&) { Send(Change<&Settings::poses>(ChosenPoses())); });
+        }
+        RecenterItem().Click([this](IInspectable const&, RoutedEventArgs const&) { Send({ .recalibrate = true }); });
+        RealMouseItem().Click([this](IInspectable const&, RoutedEventArgs const&) {
+            Send(Change<&Settings::blockRealMouse>(RealMouseItem().IsChecked()));
         });
+        StartupItem().Click([this](IInspectable const&, RoutedEventArgs const&) { ChangeStartupTask(StartupItem().IsChecked()); });
+    }
+
+    void MainWindow::FillChoiceMenus()
+    {
+        FillChoiceMenu(DeviceMenu(), L"Device", kDeviceLabels, [this](std::size_t index) {
+            Send(Change<&Settings::inferenceDevice>(static_cast<seentax::InferenceDevice>(index)));
+        });
+        FillChoiceMenu(IdlePauseMenu(), L"IdlePause", kIdlePauseLabels, [this](std::size_t index) {
+            Send(Change<&Settings::idlePause>(static_cast<seentax::IdlePause>(index)));
+        });
+    }
+
+    void MainWindow::FillChoiceMenu(MenuFlyoutSubItem const& menu, hstring const& group, std::span<const std::wstring_view> labels,
+                                    std::function<void(std::size_t)> onChosen)
+    {
+        menu.Items().Clear();
+        for (std::size_t index = 0; index < labels.size(); ++index)
+        {
+            RadioMenuFlyoutItem item;
+            item.Text(hstring(labels[index]));
+            item.GroupName(group);
+            item.Click([onChosen, index](IInspectable const&, RoutedEventArgs const&) { onChosen(index); });
+            menu.Items().Append(item);
+        }
+    }
+
+    void MainWindow::ShowChoice(MenuFlyoutSubItem const& menu, std::size_t chosen)
+    {
+        const auto items = menu.Items();
+        for (uint32_t index = 0; index < items.Size(); ++index)
+        {
+            items.GetAt(index).as<RadioMenuFlyoutItem>().IsChecked(index == chosen);
+        }
     }
 
     void MainWindow::OnTrackingChosen()
@@ -227,19 +340,25 @@ namespace winrt::SeenTax::implementation
         OpenRequested(state->open);
     }
 
-    // The Engine's tray menu asks for these. Each request comes in one message only, whatever its seq.
+    // The Engine's tray menu asks for this. Each request comes in one message only, whatever its seq.
     void MainWindow::OpenRequested(seentax::PanelWindow window)
     {
         switch (window)
         {
         case seentax::PanelWindow::Settings:
-            OpenSettings();
-            break;
-        case seentax::PanelWindow::Instructions:
-            OpenInstructions();
+            ShowSettingsMenu();
             break;
         case seentax::PanelWindow::None:
             break;
+        }
+    }
+
+    void MainWindow::ShowSettingsMenu()
+    {
+        Activate();
+        if (SettingsButton().IsEnabled())
+        {
+            SettingsMenu().ShowAt(SettingsButton());
         }
     }
 
@@ -249,124 +368,148 @@ namespace winrt::SeenTax::implementation
         EngineControls().IsHitTestVisible(connected);
         EngineMissingText().Visibility(connected ? Visibility::Collapsed : Visibility::Visible);
         TrackingSelector().IsEnabled(connected);
-        PrecisionButton().IsEnabled(connected);
         if (!connected)
         {
-            EnableWindowButtons(false); // no Engine, no hand tracking; once connected, ApplySettings says
-        }
-        if (m_settings)
-        {
-            m_settings->ShowConnected(connected);
-        }
-        if (m_instructions)
-        {
-            m_instructions->ShowConnected(connected);
+            EnableSettingsButton(false); // no Engine, no hand tracking; once connected, ApplySettings says
+            ShowCameraError({});
         }
     }
 
-    // Settings and How to use SeenTax open only while hand tracking is on, as the Engine reports it, not as the
-    // switch shows a change still on its way. A window that is open already stays usable.
-    void MainWindow::EnableWindowButtons(bool trackingOn)
+    // Settings opens only while hand tracking is on, as the Engine reports it, not as the switch shows a change
+    // still on its way.
+    void MainWindow::EnableSettingsButton(bool trackingOn)
     {
         SettingsButton().IsEnabled(trackingOn);
-        InstructionsButton().IsEnabled(trackingOn);
+        if (!trackingOn)
+        {
+            SettingsMenu().Hide();
+        }
     }
 
     void MainWindow::ApplySettings(seentax::EngineState const& state)
     {
         const seentax::Applying applying(m_applying);
-        ShowTracking(state.settings.trackingOn);
-        EnableWindowButtons(state.settings.trackingOn);
-        PrecisionButton().IsChecked(state.settings.precisionMode);
-        if (m_settings)
+        const auto& settings = state.settings;
+        ShowTracking(settings.trackingOn);
+        EnableSettingsButton(settings.trackingOn);
+        m_poses = settings.poses;
+        for (const auto& entry : PoseItems())
         {
-            m_settings->ApplySettings(state);
+            entry.item.IsChecked(settings.poses[static_cast<std::size_t>(entry.action)] != Pose::Off);
         }
-        if (m_instructions)
-        {
-            m_instructions->ApplySettings(state);
-        }
+        ShowCameraChoices(state.cameras, settings.cameraId);
+        ShowChoice(DeviceMenu(), static_cast<std::size_t>(settings.inferenceDevice));
+        ShowChoice(IdlePauseMenu(), static_cast<std::size_t>(settings.idlePause));
+        RealMouseItem().IsChecked(settings.blockRealMouse);
+        ShortcutItem().Text(ShortcutText(state));
     }
 
     void MainWindow::ShowStatus(seentax::EngineState const& state)
     {
-        if (m_settings)
+        RecenterItem().Text(RecenterText(state));
+        RecenterItem().IsEnabled(state.settings.trackingOn && state.cameraStatus == CameraStatus::Running &&
+                                 state.calibration != CalibrationStatus::Running);
+        ShowCameraError(state.cameraStatus == CameraStatus::Failed ? state.cameraText : std::wstring());
+    }
+
+    void MainWindow::ShowCameraError(std::wstring const& text)
+    {
+        if (text == m_cameraError)
         {
-            m_settings->ShowStatus(state);
+            return;
         }
-        if (m_instructions)
+        m_cameraError = text;
+        if (text.empty())
         {
-            m_instructions->ShowStatus(state);
+            CameraErrorButton().Flyout().Hide();
+        }
+        else
+        {
+            CameraErrorText().Text(text);
+        }
+        CameraErrorButton().Visibility(text.empty() ? Visibility::Collapsed : Visibility::Visible);
+        if (Toolbar().IsLoaded())
+        {
+            FitWindowToToolbar();
         }
     }
 
-    // One settings window at a time: the button brings an open one to the front.
-    void MainWindow::OpenSettings()
+    // The first choice is always the default camera, whose id is empty.
+    void MainWindow::ShowCameraChoices(std::vector<seentax::CameraInfo> const& cameras, std::wstring const& chosenId)
     {
-        if (!m_settings)
+        std::vector<std::wstring> ids{ std::wstring() };
+        std::vector<std::wstring> names{ L"Default camera" };
+        for (const auto& camera : cameras)
         {
-            // make_self, not make: it returns the C++ class, whose methods for the toolbar aren't in the IDL.
-            m_settings = make_self<SettingsWindow>();
-            // Weak references back to the toolbar, which already holds the window: a strong one each way
-            // would keep both alive forever.
-            m_settings->SendRequestsTo([weak = get_weak()](seentax::EngineRequest request) {
-                if (const auto self = weak.get())
+            ids.push_back(camera.id);
+            names.push_back(camera.name);
+        }
+        if (ids != m_cameraIds)
+        {
+            const std::vector<std::wstring_view> labels(names.begin(), names.end());
+            FillChoiceMenu(CameraMenu(), L"Camera", labels, [this](std::size_t index) {
+                if (index < m_cameraIds.size())
                 {
-                    self->Send(std::move(request));
+                    Send(Change<&Settings::cameraId>(m_cameraIds[index]));
                 }
             });
-            m_settings->Closed([weak = get_weak()](IInspectable const&, WindowEventArgs const&) {
-                if (const auto self = weak.get())
-                {
-                    self->m_settings = nullptr;
-                }
-            });
-
-            m_settings->ShowConnected(m_state.has_value());
-            if (m_state)
-            {
-                m_settings->ApplySettings(*m_state);
-                m_settings->ShowStatus(*m_state);
-            }
+            m_cameraIds = std::move(ids);
         }
-        m_settings->BringToFront();
+        const auto chosen = std::ranges::find(m_cameraIds, chosenId);
+        ShowChoice(CameraMenu(), chosen == m_cameraIds.end() ? 0 : static_cast<std::size_t>(chosen - m_cameraIds.begin()));
     }
 
-    void MainWindow::CloseSettings()
+    std::array<MainWindow::PoseItem, 5> MainWindow::PoseItems()
     {
-        if (const auto settings = std::exchange(m_settings, nullptr))
+        return { { { PointerAction::LeftClick, LeftClickItem() },
+                   { PointerAction::RightClick, RightClickItem() },
+                   { PointerAction::DoubleClick, DoubleClickItem() },
+                   { PointerAction::PressAndHold, HoldItem() },
+                   { PointerAction::Scroll, ScrollItem() } } };
+    }
+
+    // Starts from the last applied poses, which keep Minimize: it has no item here.
+    seentax::PoseBindings MainWindow::ChosenPoses()
+    {
+        auto poses = m_poses;
+        for (const auto& entry : PoseItems())
         {
-            settings->Close();
+            poses[static_cast<std::size_t>(entry.action)] = entry.item.IsChecked() ? PoseFor(entry.action) : Pose::Off;
+        }
+        return poses;
+    }
+
+    // Start with Windows isn't in settings.json: Windows keeps it, with the startup task in the package
+    // manifest, so the Control Panel asks Windows directly and the Engine isn't involved.
+    fire_and_forget MainWindow::ShowStartupTask()
+    {
+        const auto strong = get_strong();
+        const auto task = co_await StartupTask::GetAsync(kStartupTaskId);
+        ShowStartupState(task.State());
+    }
+
+    fire_and_forget MainWindow::ChangeStartupTask(bool on)
+    {
+        const auto strong = get_strong();
+        const auto task = co_await StartupTask::GetAsync(kStartupTaskId);
+        if (on)
+        {
+            // Windows may ask the user to confirm, or refuse (DisabledByUser), so the item shows its answer.
+            ShowStartupState(co_await task.RequestEnableAsync());
+        }
+        else
+        {
+            task.Disable();
+            ShowStartupState(task.State());
         }
     }
 
-    void MainWindow::OpenInstructions()
+    void MainWindow::ShowStartupState(StartupTaskState state)
     {
-        if (!m_instructions)
-        {
-            m_instructions = make_self<InstructionsWindow>();
-            m_instructions->Closed([weak = get_weak()](IInspectable const&, WindowEventArgs const&) {
-                if (const auto self = weak.get())
-                {
-                    self->m_instructions = nullptr;
-                }
-            });
-            m_instructions->ShowConnected(m_state.has_value());
-            if (m_state)
-            {
-                m_instructions->ApplySettings(*m_state);
-                m_instructions->ShowStatus(*m_state);
-            }
-        }
-        m_instructions->BringToFront();
-    }
-
-    void MainWindow::CloseInstructions()
-    {
-        if (const auto instructions = std::exchange(m_instructions, nullptr))
-        {
-            instructions->Close();
-        }
+        StartupItem().IsChecked(StartsWithWindows(state));
+        StartupItem().Text(StartupText(state));
+        StartupItem().IsEnabled(state != StartupTaskState::DisabledByUser && state != StartupTaskState::DisabledByPolicy &&
+                                state != StartupTaskState::EnabledByPolicy);
     }
 
     void MainWindow::Send(seentax::EngineRequest request)

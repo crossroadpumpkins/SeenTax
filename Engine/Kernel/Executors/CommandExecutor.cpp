@@ -2,7 +2,6 @@
 
 #include <cmath>
 #include <cstdlib>
-#include <utility>
 
 #include "Log.h"
 #include "SystemActions.h"
@@ -17,8 +16,8 @@ namespace seentax
         }
     }
 
-    CommandExecutor::CommandExecutor(bool dryRun, std::function<void()> onScreenshot)
-        : m_dryRun(dryRun), m_onScreenshot(std::move(onScreenshot)), m_desktop(VirtualDesktopSize())
+    CommandExecutor::CommandExecutor(bool dryRun)
+        : m_dryRun(dryRun)
     {
     }
 
@@ -35,9 +34,9 @@ namespace seentax
         {
             Apply(command.button);
         }
-        if (command.wheelNotches != 0)
+        if (command.wheelDelta != 0)
         {
-            Scroll(command.wheelNotches);
+            Scroll(command.wheelDelta);
         }
         if (command.system != SystemAction::None)
         {
@@ -57,7 +56,7 @@ namespace seentax
     CommandExecutor::Activity CommandExecutor::TakeActivity()
     {
         return { m_leftClicks.exchange(0),    m_rightClicks.exchange(0), m_doubleClicks.exchange(0), m_holds.exchange(0),
-                 m_windowsMinimized.exchange(0), m_screenshots.exchange(0), m_wheelNotches.exchange(0) };
+                 m_windowsMinimized.exchange(0), static_cast<float>(m_wheelDelta.exchange(0)) / kWheelNotch };
     }
 
     void CommandExecutor::Apply(ButtonAction button)
@@ -95,10 +94,10 @@ namespace seentax
         }
     }
 
-    void CommandExecutor::Scroll(int wheelNotches)
+    void CommandExecutor::Scroll(int wheelDelta)
     {
-        m_wheelNotches += std::abs(wheelNotches);
-        if (!m_dryRun && !TurnWheel(wheelNotches))
+        m_wheelDelta += std::abs(wheelDelta);
+        if (!m_dryRun && !TurnWheel(wheelDelta))
         {
             Log("         scroll: Windows didn't accept the wheel turn");
         }
@@ -111,27 +110,9 @@ namespace seentax
         case SystemAction::MinimizeWindow:
             MinimizeFocused();
             break;
-        case SystemAction::Screenshot:
-            Screenshot();
-            break;
         case SystemAction::None:
             break;
         }
-    }
-
-    void CommandExecutor::Screenshot()
-    {
-        ++m_screenshots;
-        if (m_dryRun)
-        {
-            return;
-        }
-        if (!TakeScreenshot())
-        {
-            Log("         screenshot: Windows didn't accept the key presses");
-            return;
-        }
-        m_onScreenshot();
     }
 
     void CommandExecutor::MinimizeFocused()
@@ -162,7 +143,7 @@ namespace seentax
 
     bool CommandExecutor::Move(Point2 desktopFraction, bool evenIfSamePixel)
     {
-        const auto pixel = ToDesktopPixels(desktopFraction, m_desktop);
+        const auto pixel = ToDesktopPixels(desktopFraction, Desktop());
         const bool newPixel = !m_lastMovePixel || !SamePixel(*m_lastMovePixel, pixel);
         if (!newPixel && !evenIfSamePixel)
         {

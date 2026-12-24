@@ -3,26 +3,13 @@
 #include <format>
 #include <utility>
 
-#include "FrameGesture.h"
-#include "Kernel/Cursor.h"
+#include "Kernel/Executors/Cursor.h"
 #include "Log.h"
 
 namespace seentax
 {
     namespace
     {
-        std::string FrameStatus(const TrackedFrame& last)
-        {
-            const auto shape = MeasureL(last.model->landmarks);
-            std::string text = std::format("L shape: thumb-index {:.0f} deg, thumb out {:.2f}, index {:.2f}, others {:.2f}{}", shape.angleDegrees,
-                                           shape.thumbOut, shape.indexReach, shape.othersReach, MakesL(shape) ? " (L)" : "");
-            if (last.otherHand)
-            {
-                text += std::format(", other hand {}{}", MakesL(last.otherHand->shape) ? "(L)" : "(not L)", MakesFrame(last) ? ", frame" : "");
-            }
-            return text;
-        }
-
         std::string JitterStatus(const std::optional<HandPointer::Jitter>& jitter)
         {
             return jitter ? std::format("{:.1f} px raw -> {:.1f} px smoothed -> {:.1f} px pointer", jitter->raw, jitter->smoothed, jitter->pointer)
@@ -35,9 +22,9 @@ namespace seentax
                                                                                100.0 * updates.stalledUpdates / updates.movingUpdates, updates.movingUpdates)
                                                                  : std::string();
             return std::format(
-                "{}, {:.0f} updates/s{}, {} left clicks, {} right clicks, {} double clicks, {} holds, {} windows minimized, {} screenshots, {} wheel notches",
+                "{}, {:.0f} updates/s{}, {} left clicks, {} right clicks, {} double clicks, {} holds, {} windows minimized, {:.1f} wheel notches",
                 dryRun ? "dry run (--no-cursor)" : "on", updates.updates / seconds, stalls, activity.leftClicks, activity.rightClicks,
-                activity.doubleClicks, activity.holds, activity.windowsMinimized, activity.screenshots, activity.wheelNotches);
+                activity.doubleClicks, activity.holds, activity.windowsMinimized, activity.wheelNotches);
         }
     }
 
@@ -46,23 +33,28 @@ namespace seentax
     {
     }
 
-    bool PointerGestures::WantsOtherHand(const TrackedFrame& tracked, Clock::time_point at)
-    {
-        // Only the two-hand frame needs a second hand, and it starts with an L.
-        if (tracked.handFound && MakesL(tracked.model->landmarks))
-        {
-            m_madeLAt = at;
-        }
-        return m_madeLAt && at - *m_madeLAt <= kOtherHandGrace;
-    }
-
     void PointerGestures::Track(const HandFrame& frame)
     {
         UsePoses(frame.settings.poses);
         // The distance counts even during a recalibration.
         const bool handHeld = WrongDistance(frame.distance) || (frame.hold && HeldByHand(*frame.hold));
         const bool usableAgain = std::exchange(m_handHeld, handHeld) && !handHeld && frame.tracked.handFound;
-        const auto settings = PointerSettingsFor(frame.settings, PointerCenter(frame, usableAgain));
+        const bool scrolling = m_driver.Ongoing() == OngoingGesture::Scrolling;
+        const bool scrollEnded = std::exchange(m_scrolling, scrolling) && !scrolling && frame.tracked.handFound;
+        std::string_view continueWhy;
+        if (frame.tracked.newHand)
+        {
+            continueWhy = "new hand";
+        }
+        else if (usableAgain)
+        {
+            continueWhy = "hand usable again";
+        }
+        else if (scrollEnded)
+        {
+            continueWhy = "scroll ended";
+        }
+        const auto settings = PointerSettingsFor(frame.settings, PointerCenter(frame, continueWhy));
         m_area = settings.area;
         const auto at = frame.camera.capturedAt;
         m_driver.Publish(frame.hold ? m_pointer.Lose(at, Describe(*frame.hold)) : m_pointer.Update(frame.tracked, frame.camera, settings));
@@ -92,7 +84,7 @@ namespace seentax
 
     void PointerGestures::FillPreview(PreviewHeader& header) const
     {
-        const auto& detector = m_pointer.ShownDetector();
+        const auto& detector = m_pointer.Pinch();
         const auto& fist = m_pointer.Fist();
         header.pinchRatio = detector.Ratio();
         header.pinchThreshold = detector.Threshold();
@@ -100,8 +92,6 @@ namespace seentax
         header.lastEvent = m_lastEvent.event;
         header.lastEventAgeMs = static_cast<float>(MillisecondsBetween(m_lastEvent.at, Clock::now()));
         header.blocker = detector.Blocker();
-        header.pinchFinger = m_pointer.ShownFinger();
-        header.framed = m_pointer.Framed();
         header.pinched = detector.Pinched();
         header.fist = fist.Closed();
         header.fistUsed = m_fistUsed;
@@ -114,10 +104,10 @@ namespace seentax
         {
             return {};
         }
-        const auto& detector = m_pointer.ShownDetector();
+        const auto& detector = m_pointer.Pinch();
         const auto& fist = m_pointer.Fist();
-        return std::format("{} pinch {:.2f}{}, fist {:.2f}{}, {}", Describe(m_pointer.ShownFinger()), detector.Ratio(),
-                           detector.Pinched() ? " (pinched)" : "", fist.Ratio(), fist.Closed() ? " (closed)" : "", FrameStatus(last));
+        return std::format("pinch {:.2f}{}, fist {:.2f}{}", detector.Ratio(), detector.Pinched() ? " (pinched)" : "", fist.Ratio(),
+                           fist.Closed() ? " (closed)" : "");
     }
 
     std::string PointerGestures::TakeReport(double seconds)
@@ -137,28 +127,20 @@ namespace seentax
         m_driver.SetGestures(MapGestures(poses));
     }
 
-    // A new hand, or one usable again (at a good distance, whole and facing the camera), moves the active
-    // area so the hand's spot maps to where the cursor is now: the pointer continues instead of jumping. Recenter (a new settings.center) undoes it.
-    Point2 PointerGestures::PointerCenter(const HandFrame& frame, bool usableAgain)
+    // Moves the area so the hand's spot maps to the cursor, so the pointer doesn't jump after a hold or a scroll; Recenter undoes it.
+    Point2 PointerGestures::PointerCenter(const HandFrame& frame, std::string_view continueWhy)
     {
         const auto center = frame.settings.center;
         if (m_handCenter && m_handCenterFrom != center)
         {
             m_handCenter.reset();
         }
-        if (frame.tracked.newHand || usableAgain)
+        if (!continueWhy.empty())
         {
             if (const auto cursor = KeepPointerInPlace(frame))
             {
-                Log("         {}: the pointer continues from ({:.2f}, {:.2f})", frame.tracked.newHand ? "new hand" : "hand usable again", cursor->x,
-                    cursor->y);
+                Log("         {}: the pointer continues from ({:.2f}, {:.2f})", continueWhy, cursor->x, cursor->y);
             }
-        }
-        else if (frame.tracked.handFound && m_driver.Scrolling())
-        {
-            // A scroll holds the cursor still while the hand moves up or down. Moving the area with the hand, on
-            // every frame of it, keeps the hand's spot on the cursor, so the pointer doesn't jump when it ends.
-            KeepPointerInPlace(frame);
         }
         return m_handCenter.value_or(center);
     }
@@ -172,7 +154,9 @@ namespace seentax
             return std::nullopt;
         }
         const auto center = frame.settings.center;
-        m_handCenter = AreaCenterFor(PointedSpot(frame.camera, frame.tracked), *cursor, ActiveAreaFor(center), true);
+        const auto wanted = AreaCenterFor(PointedSpot(frame.camera, frame.tracked), *cursor, ActiveAreaFor(center), true);
+        // Otherwise reaching a screen edge can take the hand partly out of the picture, where the model guesses points.
+        m_handCenter = KeepHandInPicture(wanted, ReachPastAnchor(frame.tracked.landmarks, frame.camera.width, frame.camera.height));
         m_handCenterFrom = center;
         return cursor;
     }

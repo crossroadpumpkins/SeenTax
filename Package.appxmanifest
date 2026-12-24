@@ -5,14 +5,13 @@
   xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  xmlns:virtualization="http://schemas.microsoft.com/appx/manifest/virtualization/windows10"
   xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
-  IgnorableNamespaces="uap rescap virtualization desktop">
+  IgnorableNamespaces="uap rescap desktop">
 
   <Identity
     Name="e98a0068-44a4-4cee-8494-05e086b49fbf"
     Publisher="CN=Abstracted"
-    Version="2.9.2.0" />
+    Version="2.9.3.0" />
 
   <mp:PhoneIdentity PhoneProductId="e98a0068-44a4-4cee-8494-05e086b49fbf" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 
@@ -22,23 +21,11 @@
          signing certificate's name, and changing it would make Windows treat SeenTax as a different app. -->
     <PublisherDisplayName>Abstracted</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
-    <virtualization:FileSystemWriteVirtualization>
-      <virtualization:ExcludedDirectories>
-        <virtualization:ExcludedDirectory>$(KnownFolder:LocalAppData)\SeenTax</virtualization:ExcludedDirectory>
-      </virtualization:ExcludedDirectories>
-    </virtualization:FileSystemWriteVirtualization>
-    <!-- Windows' Win+PrtScn counter (ScreenshotIndex) is here. Without this, the Engine's change to it would go to
-         the package's private copy of the registry, which Explorer doesn't read. -->
-    <virtualization:RegistryWriteVirtualization>
-      <virtualization:ExcludedKeys>
-        <virtualization:ExcludedKey>HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer</virtualization:ExcludedKey>
-      </virtualization:ExcludedKeys>
-    </virtualization:RegistryWriteVirtualization>
   </Properties>
 
   <Dependencies>
-    <TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
-    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+    <TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0" />
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0" />
   </Dependencies>
 
   <Resources>
@@ -70,7 +57,6 @@
 
   <Capabilities>
     <rescap:Capability Name="runFullTrust" />
-    <rescap:Capability Name="unvirtualizedResources" />
     <DeviceCapability Name="webcam" />
   </Capabilities>
 </Package>

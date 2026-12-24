@@ -9,8 +9,8 @@
         <MicaBackdrop />
     </Window.SystemBackdrop>
 
-    <!-- Laid out like Snipping Tool's capture bar: a grip to move it by, the hand tracking switch and Precision mode,
-         then Settings and How to use, then Close. The window has no title bar of its own: MainWindow.xaml.cpp sizes
+    <!-- Laid out like Snipping Tool's capture bar: a grip to move it by, the hand tracking switch, then Settings,
+         then Close. The window has no title bar of its own: MainWindow.xaml.cpp sizes
          it to this grid, which is 48 high, and opens it at the top middle of the screen, where that bar is. -->
     <Grid x:Name="Toolbar" Height="48" Padding="2,0,6,0" ColumnSpacing="2">
         <Grid.Resources>
@@ -54,13 +54,6 @@
                     <Setter Property="Padding" Value="11,9" />
                     <Setter Property="VerticalAlignment" Value="Center" />
                 </Style>
-                <!-- The same, filled with the accent color while on. -->
-                <Style x:Key="ToolbarToggleButtonStyle" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
-                    <Setter Property="Background" Value="Transparent" />
-                    <Setter Property="BorderThickness" Value="0" />
-                    <Setter Property="Padding" Value="11,9" />
-                    <Setter Property="VerticalAlignment" Value="Center" />
-                </Style>
                 <Style x:Key="ToolbarSeparatorStyle" TargetType="Rectangle">
                     <Setter Property="Width" Value="1" />
                     <Setter Property="Height" Value="24" />
@@ -72,7 +65,6 @@
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="Auto" />
@@ -125,30 +117,59 @@
                     </SelectorBarItem>
                 </SelectorBar>
             </Grid>
-            <ToggleButton x:Name="PrecisionButton" IsEnabled="False" Style="{StaticResource ToolbarToggleButtonStyle}"
-                          ToolTipService.ToolTip="Precision mode: steadies the pointer for a hand that shakes"
-                          AutomationProperties.Name="Precision mode">
-                <FontIcon Glyph="&#xF272;" FontSize="16" />
-            </ToggleButton>
+            <!-- Hidden until the camera fails (ShowCameraError in MainWindow.xaml.cpp). -->
+            <Button x:Name="CameraErrorButton" Style="{StaticResource ToolbarButtonStyle}" Visibility="Collapsed"
+                    ToolTipService.ToolTip="Show what's wrong with the camera">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon Glyph="&#xE7BA;" FontSize="16" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+                    <TextBlock Text="Camera not working" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" />
+                </StackPanel>
+                <Button.Flyout>
+                    <Flyout Placement="Bottom" ShouldConstrainToRootBounds="False">
+                        <StackPanel MaxWidth="320" Spacing="8">
+                            <TextBlock x:Name="CameraErrorText" TextWrapping="Wrap" />
+                            <TextBlock Text="SeenTax keeps trying. You can choose another camera in Settings." TextWrapping="Wrap"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                    </Flyout>
+                </Button.Flyout>
+            </Button>
         </StackPanel>
 
         <Rectangle Grid.Column="2" Style="{StaticResource ToolbarSeparatorStyle}" />
 
-        <!-- Opens the settings window (SettingsWindow.xaml), or brings it forward. This button and the next work only
-             while hand tracking is on (EnableWindowButtons in MainWindow.xaml.cpp), so they start disabled. -->
-        <Button x:Name="SettingsButton" Grid.Column="3" IsEnabled="False" Style="{StaticResource ToolbarButtonStyle}"
-                ToolTipService.ToolTip="Settings" AutomationProperties.Name="Settings">
+        <!-- Works only while hand tracking is on (EnableSettingsButton in MainWindow.xaml.cpp), so it starts disabled. -->
+        <DropDownButton x:Name="SettingsButton" Grid.Column="3" IsEnabled="False" Background="Transparent" BorderThickness="0"
+                        Padding="11,9,8,9" VerticalAlignment="Center"
+                        ToolTipService.ToolTip="Settings" AutomationProperties.Name="Settings">
             <FontIcon Glyph="&#xE713;" FontSize="16" />
-        </Button>
-        <!-- Opens the gestures, their practice areas and the camera view (InstructionsWindow.xaml). -->
-        <Button x:Name="InstructionsButton" Grid.Column="4" IsEnabled="False" Style="{StaticResource ToolbarButtonStyle}"
-                ToolTipService.ToolTip="How to use SeenTax" AutomationProperties.Name="How to use SeenTax">
-            <FontIcon Glyph="&#xE897;" FontSize="16" />
-        </Button>
+            <DropDownButton.Flyout>
+                <!-- Not constrained to the root: the toolbar window is only 48 high, so a menu kept inside it would be cut off. -->
+                <MenuFlyout x:Name="SettingsMenu" Placement="BottomEdgeAlignedLeft" ShouldConstrainToRootBounds="False">
+                    <MenuFlyoutSubItem Text="Gestures">
+                        <ToggleMenuFlyoutItem x:Name="LeftClickItem" Text="Left click: pinch and let go" />
+                        <ToggleMenuFlyoutItem x:Name="RightClickItem" Text="Right click: pinch, hold still, let go" />
+                        <ToggleMenuFlyoutItem x:Name="DoubleClickItem" Text="Double click: pinch twice" />
+                        <ToggleMenuFlyoutItem x:Name="HoldItem" Text="Select / move: pinch, hold still, then move" />
+                        <ToggleMenuFlyoutItem x:Name="ScrollItem" Text="Scroll: pinch and move up or down" />
+                    </MenuFlyoutSubItem>
+                    <!-- MainWindow.xaml.cpp fills these three with one choice each per camera, device or wait. -->
+                    <MenuFlyoutSubItem x:Name="CameraMenu" Text="Camera" />
+                    <MenuFlyoutSubItem x:Name="DeviceMenu" Text="Run hand tracking on" />
+                    <MenuFlyoutSubItem x:Name="IdlePauseMenu" Text="Turn off when no hand is seen" />
+                    <MenuFlyoutSeparator />
+                    <MenuFlyoutItem x:Name="RecenterItem" Text="Recenter pointer" />
+                    <ToggleMenuFlyoutItem x:Name="RealMouseItem" Text="Turn off mouse and trackpad" />
+                    <ToggleMenuFlyoutItem x:Name="StartupItem" Text="Start with Windows" />
+                    <MenuFlyoutSeparator />
+                    <MenuFlyoutItem x:Name="ShortcutItem" Text="Turn hand tracking on or off: Ctrl+Alt+H" IsEnabled="False" />
+                </MenuFlyout>
+            </DropDownButton.Flyout>
+        </DropDownButton>
 
-        <Rectangle Grid.Column="5" Style="{StaticResource ToolbarSeparatorStyle}" />
+        <Rectangle Grid.Column="4" Style="{StaticResource ToolbarSeparatorStyle}" />
 
-        <Button x:Name="CloseButton" Grid.Column="6" Style="{StaticResource ToolbarButtonStyle}"
+        <Button x:Name="CloseButton" Grid.Column="5" Style="{StaticResource ToolbarButtonStyle}"
                 ToolTipService.ToolTip="Close the toolbar. Hand tracking keeps running until you quit it from the tray icon."
                 AutomationProperties.Name="Close">
             <FontIcon Glyph="&#xE711;" FontSize="16" />

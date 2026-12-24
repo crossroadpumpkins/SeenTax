@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <optional>
 
 namespace seentax
 {
@@ -10,6 +11,20 @@ namespace seentax
     {
         return std::chrono::duration<double, std::milli>(end - start).count();
     }
+
+    // For testing recovery: the camera or GPU fails on purpose while this is open.
+    struct FailureWindow
+    {
+        static constexpr std::chrono::seconds kLength{ 10 };
+
+        std::optional<Clock::time_point> start;
+
+        bool Open() const
+        {
+            const auto now = Clock::now();
+            return start && now >= *start && now - *start < kLength;
+        }
+    };
 
     template <typename Work>
     double MillisecondsOf(Work&& work)

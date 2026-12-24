@@ -25,7 +25,6 @@ namespace seentax
             .distance = status.distance,
             .handCheck = tracked.check,
             .handFound = tracked.handFound,
-            .otherHandFound = tracked.otherHand.has_value(),
             .switchingHands = tracked.switchingHands,
             .tooDark = status.tooDark,
             .calibrationSecondsLeft = static_cast<std::uint8_t>(std::clamp(status.calibrationSecondsLeft, 0, 255)),
@@ -36,10 +35,6 @@ namespace seentax
             const auto spot = gestures.PointedSpot(frame, tracked);
             header.anchor = toPicture({ spot.x * static_cast<float>(frame.width), spot.y * static_cast<float>(frame.height) });
             std::ranges::transform(tracked.landmarks, header.landmarks.begin(), toPicture);
-        }
-        if (tracked.otherHand)
-        {
-            std::ranges::transform(tracked.otherHand->landmarks, header.otherLandmarks.begin(), toPicture);
         }
 
         std::vector<std::uint8_t> message(sizeof(header) + PreviewPixelBytes(header));

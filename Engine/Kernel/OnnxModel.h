@@ -25,6 +25,7 @@ namespace seentax
 
         void UseDevice(InferenceDevice setting);
         const std::string& DeviceName() const { return m_deviceName; }
+        bool UsesGpu() const { return m_usesGpu; }
 
         std::string Signature() const;
 
@@ -39,6 +40,7 @@ namespace seentax
         std::vector<TensorSpec> m_outputs;
         Ort::Session m_session{ nullptr };
         std::string m_deviceName;
+        bool m_usesGpu = false;
     };
 
     std::span<const float> FloatsOf(const Ort::Value& value);

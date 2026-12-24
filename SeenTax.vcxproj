@@ -34,7 +34,7 @@
     <ApplicationType>Windows Store</ApplicationType>
     <ApplicationTypeRevision>10.0</ApplicationTypeRevision>
     <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
-    <WindowsTargetPlatformMinVersion>10.0.19041.0</WindowsTargetPlatformMinVersion>
+    <WindowsTargetPlatformMinVersion>10.0.22000.0</WindowsTargetPlatformMinVersion>
     <UseWinUI>true</UseWinUI>
     <WinUISDKReferences>false</WinUISDKReferences>
     <EnableMsixTooling>true</EnableMsixTooling>
@@ -139,9 +139,6 @@
     <ClInclude Include="CameraView.xaml.h">
       <DependentUpon>CameraView.xaml</DependentUpon>
     </ClInclude>
-    <ClInclude Include="SettingsWindow.xaml.h">
-      <DependentUpon>SettingsWindow.xaml</DependentUpon>
-    </ClInclude>
     <ClInclude Include="InstructionsWindow.xaml.h">
       <DependentUpon>InstructionsWindow.xaml</DependentUpon>
     </ClInclude>
@@ -150,7 +147,6 @@
     <ApplicationDefinition Include="App.xaml" />
     <Page Include="MainWindow.xaml" />
     <Page Include="CameraView.xaml" />
-    <Page Include="SettingsWindow.xaml" />
     <Page Include="InstructionsWindow.xaml" />
   </ItemGroup>
   <ItemGroup>
@@ -166,9 +162,6 @@
     <ClCompile Include="CameraView.xaml.cpp">
       <DependentUpon>CameraView.xaml</DependentUpon>
     </ClCompile>
-    <ClCompile Include="SettingsWindow.xaml.cpp">
-      <DependentUpon>SettingsWindow.xaml</DependentUpon>
-    </ClCompile>
     <ClCompile Include="InstructionsWindow.xaml.cpp">
       <DependentUpon>InstructionsWindow.xaml</DependentUpon>
     </ClCompile>
@@ -183,10 +176,6 @@
     <Midl Include="CameraView.idl">
       <SubType>Code</SubType>
       <DependentUpon>CameraView.xaml</DependentUpon>
-    </Midl>
-    <Midl Include="SettingsWindow.idl">
-      <SubType>Code</SubType>
-      <DependentUpon>SettingsWindow.xaml</DependentUpon>
     </Midl>
     <Midl Include="InstructionsWindow.idl">
       <SubType>Code</SubType>

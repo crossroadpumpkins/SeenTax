@@ -1,4 +1,4 @@
-#include "RealMouseBlocker.h"
+#include "HandOnlyMode.h"
 
 #include <atomic>
 #include <latch>
@@ -14,9 +14,7 @@ namespace seentax
 {
     namespace
     {
-        // Posted to the hook's thread by HandFollowed: put the hook in if it isn't.
         constexpr UINT kBlockMessage = WM_APP;
-        // How often the hook's thread looks whether blocking is over, to take the hook out.
         constexpr UINT kCheckIntervalMs = 200;
 
         struct HookDeleter
@@ -26,9 +24,7 @@ namespace seentax
 
         using UniqueHook = std::unique_ptr<std::remove_pointer_t<HHOOK>, HookDeleter>;
 
-        // A hook procedure gets no pointer of ours, so what it reads lives here (there is one RealMouseBlocker).
-        // The clock's ticks until which the real mouse is blocked, 0 when it isn't: the tracking thread writes them
-        // and the hook reads them, hence atomic.
+        // Globals because a hook procedure gets no pointer of ours.
         std::atomic<Clock::rep> g_blockUntil{ 0 };
         RealMouseFilter g_filter; // the hook's thread only
 
@@ -54,11 +50,10 @@ namespace seentax
             case WM_XBUTTONUP:
                 return { HIWORD(mouseData) == XBUTTON1 ? MouseButton::X1 : MouseButton::X2, message == WM_XBUTTONDOWN };
             default:
-                return {}; // a move or a wheel turn
+                return {};
             }
         }
 
-        // Windows calls this on the hook's thread for every mouse event, before any window gets it, and waits.
         LRESULT CALLBACK OnMouseEvent(int code, WPARAM message, LPARAM data)
         {
             if (code == HC_ACTION)
@@ -74,7 +69,7 @@ namespace seentax
         }
     }
 
-    RealMouseBlocker::RealMouseBlocker()
+    HandOnlyMode::HandOnlyMode()
     {
         std::latch ready(1);
         m_thread = std::jthread([this, &ready] {
@@ -88,25 +83,25 @@ namespace seentax
         ready.wait();
     }
 
-    RealMouseBlocker::~RealMouseBlocker()
+    HandOnlyMode::~HandOnlyMode()
     {
         PostThreadMessageW(m_threadId, WM_QUIT, 0, 0);
     }
 
-    void RealMouseBlocker::HandFollowed()
+    void HandOnlyMode::HandFollowed()
     {
         g_blockUntil = (Clock::now() + kHold).time_since_epoch().count();
         // On every frame: the hook's thread ignores it while the hook is in.
         PostThreadMessageW(m_threadId, kBlockMessage, 0, 0);
     }
 
-    void RealMouseBlocker::Release()
+    void HandOnlyMode::Release()
     {
         g_blockUntil = 0;
     }
 
     // GetMessage also runs the hook procedure: Windows hands it the mouse events through this thread's queue.
-    void RealMouseBlocker::Run()
+    void HandOnlyMode::Run()
     {
         UniqueHook hook;
         UINT_PTR timer = 0;
