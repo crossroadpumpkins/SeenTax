@@ -35,7 +35,6 @@ namespace winrt::SeenTax::implementation
             int move = 0;
             int leftClick = 0;
             int rightClick = 0;
-            int doubleClick = 0;
             int drag = 0;
             int scroll = 0;
             int minimize = 0;

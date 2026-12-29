@@ -73,7 +73,7 @@ namespace seentax
             return;
         }
         const auto folder = ExecutableFolder();
-        const auto engine = folder / L"Engine.exe";
+        const auto engine = folder / L"Host.exe";
         std::wstring commandLine = L"\"" + engine.wstring() + L"\"";
         STARTUPINFOW startup{ .cb = sizeof(startup) };
         PROCESS_INFORMATION process{};

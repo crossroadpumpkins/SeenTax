@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <stop_token>
 #include <string>
@@ -46,6 +47,7 @@ namespace seentax
         ControlServer& controlPanel;
         bool dryRun = false;
         FailureWindow simulatedGpuFailure;
+        std::function<void()> onAdminApp; // runs on the tracking thread
     };
 
     void RunTrackingLoop(std::stop_token stop, const TrackingParts& parts);

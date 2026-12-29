@@ -72,6 +72,9 @@
     <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
+  <PropertyGroup>
+    <TargetName>Host</TargetName>
+  </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
@@ -161,6 +164,7 @@
     <ClCompile Include="Kernel\CameraSwitcher.cpp" />
     <ClCompile Include="Kernel\Executors\CommandExecutor.cpp" />
     <ClCompile Include="Kernel\Executors\Cursor.cpp" />
+    <ClCompile Include="Kernel\Executors\FileDetector.cpp" />
     <ClCompile Include="Kernel\DisplayClock.cpp" />
     <ClCompile Include="Kernel\HandLandmarkModel.cpp" />
     <ClCompile Include="Kernel\HandModels.cpp" />
@@ -196,6 +200,7 @@
     <ClInclude Include="Kernel\CameraSwitcher.h" />
     <ClInclude Include="Kernel\Executors\CommandExecutor.h" />
     <ClInclude Include="Kernel\Executors\Cursor.h" />
+    <ClInclude Include="Kernel\Executors\FileDetector.h" />
     <ClInclude Include="Kernel\DisplayClock.h" />
     <ClInclude Include="Kernel\HandLandmarkModel.h" />
     <ClInclude Include="Kernel\HandModels.h" />

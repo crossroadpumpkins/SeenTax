@@ -9,8 +9,7 @@ Everything runs on your computer. SeenTax doesn't save camera images or send the
 | Gesture | Action |
 |---|---|
 | Move the hand | Move the pointer |
-| Tap thumb and index finger | Left click |
-| Tap thumb and index finger twice | Double click |
+| Tap thumb and index finger | Left click, or open the file or folder under the pointer |
 | Pinch thumb and index finger and move the hand up or down at once | Scroll, with the page following the hand like on a phone |
 | Pinch, keep the hand still for a moment, then let go | Right click |
 | Pinch, keep the hand still for a moment, then move | Press and hold, to select text or move and resize windows |
@@ -42,7 +41,7 @@ Besides the gestures, Settings lets you:
 
 | | Minimum | Recommended |
 |---|---|---|
-| OS | Windows 11, 64-bit | Windows 11 24H2 or later |
+| OS | Windows 10 version 2004, 64-bit | Windows 11 24H2 or later |
 | Processor | 4-core x64 processor | 6-core x64 processor |
 | Graphics | - | DirectX 12 compatible |
 | Camera | 640 x 480 at 30 fps | 1920 x 1080 at 60 fps* |

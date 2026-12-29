@@ -76,8 +76,10 @@ namespace seentax
 
         auto& log = TheLog();
         std::scoped_lock lock(log.mutex);
-        log.path = path;
         log.file.open(path.c_str(), std::ios::out | std::ios::trunc, _SH_DENYWR);
+        // Windows may have put an installed Engine's file in the package's private folder; this finds the real place.
+        const auto realPath = std::filesystem::canonical(path, ignored);
+        log.path = realPath.empty() ? path : realPath;
     }
 
     const std::filesystem::path& LogPath()

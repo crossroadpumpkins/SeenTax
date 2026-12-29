@@ -34,7 +34,7 @@
     <ApplicationType>Windows Store</ApplicationType>
     <ApplicationTypeRevision>10.0</ApplicationTypeRevision>
     <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
-    <WindowsTargetPlatformMinVersion>10.0.22000.0</WindowsTargetPlatformMinVersion>
+    <WindowsTargetPlatformMinVersion>10.0.19041.0</WindowsTargetPlatformMinVersion>
     <UseWinUI>true</UseWinUI>
     <WinUISDKReferences>false</WinUISDKReferences>
     <EnableMsixTooling>true</EnableMsixTooling>
@@ -256,7 +256,7 @@
     <HoursBetweenUpdateChecks>0</HoursBetweenUpdateChecks>
   </PropertyGroup>
   <ItemGroup>
-    <AppxPackagePayload Include="$(EngineOutDir)Engine.exe" TargetPath="Engine.exe" />
+    <AppxPackagePayload Include="$(EngineOutDir)Host.exe" TargetPath="Host.exe" />
     <AppxPackagePayload Include="$(ProjectDir)Engine\SeenTax.ico" TargetPath="SeenTax.ico" />
     <AppxPackagePayload Include="$(EngineOutDir)models\palm_detection_mediapipe_2023feb.onnx" TargetPath="models\palm_detection_mediapipe_2023feb.onnx" />
     <AppxPackagePayload Include="$(EngineOutDir)models\handpose_estimation_mediapipe_2023feb.onnx" TargetPath="models\handpose_estimation_mediapipe_2023feb.onnx" />

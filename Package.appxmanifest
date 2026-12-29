@@ -11,7 +11,7 @@
   <Identity
     Name="e98a0068-44a4-4cee-8494-05e086b49fbf"
     Publisher="CN=Abstracted"
-    Version="2.9.3.0" />
+    Version="2.9.5.0" />
 
   <mp:PhoneIdentity PhoneProductId="e98a0068-44a4-4cee-8494-05e086b49fbf" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 
@@ -24,8 +24,8 @@
   </Properties>
 
   <Dependencies>
-    <TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0" />
-    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0" />
+    <TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
   </Dependencies>
 
   <Resources>
@@ -48,7 +48,7 @@
       <Extensions>
         <!-- Settings > Start with Windows (StartupTask in SettingsWindow.xaml.cpp). It starts the Engine, not this
              app: SeenTax lives in the tray. Off until the user turns it on. -->
-        <desktop:Extension Category="windows.startupTask" Executable="Engine.exe" EntryPoint="Windows.FullTrustApplication">
+        <desktop:Extension Category="windows.startupTask" Executable="Host.exe" EntryPoint="Windows.FullTrustApplication">
           <desktop:StartupTask TaskId="SeenTaxEngine" Enabled="false" DisplayName="SeenTax" />
         </desktop:Extension>
       </Extensions>

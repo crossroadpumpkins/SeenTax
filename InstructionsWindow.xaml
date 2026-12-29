@@ -146,24 +146,6 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel VerticalAlignment="Center" Spacing="2">
                             <StackPanel Orientation="Horizontal" Spacing="8">
-                                <TextBlock Text="Double click" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                <TextBlock x:Name="DoubleClickPose" Style="{StaticResource PoseTagStyle}" />
-                            </StackPanel>
-                            <TextBlock x:Name="DoubleClickHowTo" Style="{StaticResource HowToStyle}" />
-                            <TextBlock x:Name="DoubleClickResult" Style="{StaticResource ResultStyle}" />
-                        </StackPanel>
-                        <Border x:Name="DoubleClickArea" Grid.Column="1" Style="{StaticResource PracticeAreaStyle}">
-                            <TextBlock Text="Double-click here" Style="{StaticResource PracticeTextStyle}" />
-                        </Border>
-                    </Grid>
-
-                    <Grid Style="{StaticResource GestureCardStyle}">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel VerticalAlignment="Center" Spacing="2">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
                                 <TextBlock Text="Select / move" Style="{StaticResource BodyStrongTextBlockStyle}" />
                                 <TextBlock x:Name="HoldPose" Style="{StaticResource PoseTagStyle}" />
                             </StackPanel>

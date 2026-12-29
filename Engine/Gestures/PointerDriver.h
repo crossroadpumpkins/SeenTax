@@ -4,6 +4,7 @@
 #include <chrono>
 #include <optional>
 #include <stop_token>
+#include <string>
 #include <thread>
 
 #include "Kernel/Executors/CommandExecutor.h"
@@ -26,6 +27,9 @@ namespace seentax
         void SetGestures(const GestureMap& gestures) { m_gestures.Put(gestures); }
 
         std::optional<GestureEvent> TakeEvent() { return m_events.Take(); }
+
+        // Set once the driver's thread has ended on an error, so nothing moves the cursor any more.
+        std::optional<std::string> TakeFailure() { return m_failure.Take(); }
 
         OngoingGesture Ongoing() const { return m_ongoing; }
 
@@ -51,6 +55,7 @@ namespace seentax
         LatestValue<PointerSample> m_samples;
         LatestValue<GestureMap> m_gestures;
         LatestValue<GestureEvent> m_events;
+        LatestValue<std::string> m_failure;
         PointerController m_controller; // driver thread only
         std::atomic<OngoingGesture> m_ongoing{ OngoingGesture::None };
         std::atomic<int> m_updates{ 0 };

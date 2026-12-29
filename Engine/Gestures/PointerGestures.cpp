@@ -1,6 +1,7 @@
 #include "PointerGestures.h"
 
 #include <format>
+#include <stdexcept>
 #include <utility>
 
 #include "Kernel/Executors/Cursor.h"
@@ -22,9 +23,9 @@ namespace seentax
                                                                                100.0 * updates.stalledUpdates / updates.movingUpdates, updates.movingUpdates)
                                                                  : std::string();
             return std::format(
-                "{}, {:.0f} updates/s{}, {} left clicks, {} right clicks, {} double clicks, {} holds, {} windows minimized, {:.1f} wheel notches",
+                "{}, {:.0f} updates/s{}, {} left clicks, {} right clicks, {} files opened, {} holds, {} windows minimized, {:.1f} wheel notches",
                 dryRun ? "dry run (--no-cursor)" : "on", updates.updates / seconds, stalls, activity.leftClicks, activity.rightClicks,
-                activity.doubleClicks, activity.holds, activity.windowsMinimized, activity.wheelNotches);
+                activity.filesOpened, activity.holds, activity.windowsMinimized, activity.wheelNotches);
         }
     }
 
@@ -35,25 +36,31 @@ namespace seentax
 
     void PointerGestures::Track(const HandFrame& frame)
     {
+        if (const auto failure = m_driver.TakeFailure())
+        {
+            throw std::runtime_error("the cursor thread failed: " + *failure);
+        }
         UsePoses(frame.settings.poses);
         // The distance counts even during a recalibration.
         const bool handHeld = WrongDistance(frame.distance) || (frame.hold && HeldByHand(*frame.hold));
-        const bool usableAgain = std::exchange(m_handHeld, handHeld) && !handHeld && frame.tracked.handFound;
+        const bool usableAgain = std::exchange(m_handHeld, handHeld) && !handHeld;
         const bool scrolling = m_driver.Ongoing() == OngoingGesture::Scrolling;
-        const bool scrollEnded = std::exchange(m_scrolling, scrolling) && !scrolling && frame.tracked.handFound;
-        std::string_view continueWhy;
+        const bool scrollEnded = std::exchange(m_scrolling, scrolling) && !scrolling;
         if (frame.tracked.newHand)
         {
-            continueWhy = "new hand";
+            m_continueWhy = "new hand";
         }
         else if (usableAgain)
         {
-            continueWhy = "hand usable again";
+            m_continueWhy = "hand usable again";
         }
         else if (scrollEnded)
         {
-            continueWhy = "scroll ended";
+            m_continueWhy = "scroll ended";
         }
+        // Moving the area needs a hand, and during a scroll it would undo the scroll, so it waits.
+        const bool canContinue = frame.tracked.handFound && !scrolling;
+        const auto continueWhy = canContinue ? std::exchange(m_continueWhy, {}) : std::string_view();
         const auto settings = PointerSettingsFor(frame.settings, PointerCenter(frame, continueWhy));
         m_area = settings.area;
         const auto at = frame.camera.capturedAt;

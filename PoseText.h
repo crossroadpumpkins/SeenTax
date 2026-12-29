@@ -13,8 +13,6 @@ namespace seentax
         {
         case Pose::IndexTap:
             return L"Index tap";
-        case Pose::IndexDoubleTap:
-            return L"Index double tap";
         case Pose::IndexHold:
             return L"Index hold";
         case Pose::IndexHoldAndMove:
@@ -35,8 +33,6 @@ namespace seentax
         {
         case Pose::IndexTap:
             return L"Touch your thumb and index finger together, then let go.";
-        case Pose::IndexDoubleTap:
-            return L"Touch your thumb and index finger together twice, quickly.";
         case Pose::IndexHold:
             return L"Hold your thumb and index finger together and keep your hand still for a moment, then let go.";
         case Pose::IndexHoldAndMove:

@@ -47,6 +47,7 @@ namespace seentax
         constexpr UINT kSettingsChangedMessage = WM_APP + 3;
         constexpr UINT kCameraChangedMessage = WM_APP + 4;
         constexpr UINT kControlPanelNotStartedMessage = WM_APP + 6;
+        constexpr UINT kAdminAppMessage = WM_APP + 7;
         constexpr UINT_PTR kStopTimerId = 1;
 
         void RequestStop()
@@ -229,13 +230,15 @@ namespace seentax
         }
     }
 
-    int RunLiveTracking(const LiveOptions& options, HandModels& models)
+    EnginePipes ClaimPipes()
+    {
+        const auto session = CurrentSessionId();
+        return { ServerPipe(ControlPipeName(session), kMaxMessageBytes), ServerPipe(PreviewPipeName(session), kMaxPreviewMessageBytes) };
+    }
+
+    int RunLiveTracking(const LiveOptions& options, HandModels& models, EnginePipes pipes)
     {
         MessageWindow messages;
-        const auto session = CurrentSessionId();
-        ServerPipe controlPipe(ControlPipeName(session), kMaxMessageBytes);
-        ServerPipe previewPipe(PreviewPipeName(session), kMaxPreviewMessageBytes);
-
         SettingsStore settings([] { PostToEngine(kSettingsChangedMessage); });
         Settings applied = *settings.Current();
         HandTracker tracker(models);
@@ -265,9 +268,9 @@ namespace seentax
             [] { PostToEngine(kCameraChangedMessage); }, FailureAfter("camera", options.failCameraAfterSeconds));
         camera.Want(applied.trackingOn, applied.cameraId);
         ControlServer controlPanel(
-            std::move(controlPipe), [&settings, &camera, &shared] { return MakeState(settings, camera, shared); },
+            std::move(pipes.control), [&settings, &camera, &shared] { return MakeState(settings, camera, shared); },
             [&settings, &shared](const EngineRequest& request) { HandleRequest(request, settings, shared); }, [&camera] { camera.RefreshList(); });
-        PreviewServer preview(std::move(previewPipe));
+        PreviewServer preview(std::move(pipes.preview));
 
         // The tray menu's Settings is a Control Panel window, so the Engine asks the Control Panel for it, and
         // starts one if none is connected or on its way.
@@ -287,7 +290,8 @@ namespace seentax
         CameraSwitcher::Status shownCamera;
         std::optional<std::string> trackingFailure;
         const TrackingParts trackingParts{ shared, settings, models, tracker, gestures, hints, handOnlyMode, preview, controlPanel,
-                                           !options.moveCursor, FailureAfter("GPU", options.failGpuAfterSeconds) };
+                                           !options.moveCursor, FailureAfter("GPU", options.failGpuAfterSeconds),
+                                           [] { PostToEngine(kAdminAppMessage); } };
         std::jthread tracking(TrackHand, std::cref(trackingParts), std::ref(trackingFailure));
 
         if (options.secondsToRun)
@@ -326,6 +330,9 @@ namespace seentax
             case kControlPanelNotStartedMessage:
                 controlPanel.DropOpenRequest();
                 tray.ShowError(L"Couldn't open SeenTax. Open it from the Start menu instead.");
+                break;
+            case kAdminAppMessage:
+                tray.ShowWarning(L"This application is running with administrator privileges. SeenTax may not function as expected.");
                 break;
             default:
                 break;

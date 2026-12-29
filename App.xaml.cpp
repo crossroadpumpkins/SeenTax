@@ -4,6 +4,8 @@
 
 #include <winrt/Microsoft.Windows.AppLifecycle.h>
 
+#include "WindowPlacement.h"
+
 using namespace winrt;
 using namespace Microsoft::UI::Xaml;
 using namespace Microsoft::Windows::AppLifecycle;
@@ -39,7 +41,10 @@ namespace winrt::SeenTax::implementation
         window.Activate();
         // Raised on a thread pool thread, so the window is brought forward on its own thread.
         first.Activated([this, queue = window.DispatcherQueue()](IInspectable const&, AppActivationArguments const&) {
-            queue.TryEnqueue([this] { window.Activate(); });
+            queue.TryEnqueue([this] {
+                seentax::RestoreIfMinimized(window.AppWindow());
+                window.Activate();
+            });
         });
     }
 

@@ -463,7 +463,6 @@ namespace winrt::SeenTax::implementation
         switch (event)
         {
         case GestureEvent::LeftClick:
-        case GestureEvent::DoubleClick:
         case GestureEvent::Hold:
         case GestureEvent::LetGo:
         case GestureEvent::Scroll:

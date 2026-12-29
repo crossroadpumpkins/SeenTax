@@ -149,7 +149,6 @@
                     <MenuFlyoutSubItem Text="Gestures">
                         <ToggleMenuFlyoutItem x:Name="LeftClickItem" Text="Left click: pinch and let go" />
                         <ToggleMenuFlyoutItem x:Name="RightClickItem" Text="Right click: pinch, hold still, let go" />
-                        <ToggleMenuFlyoutItem x:Name="DoubleClickItem" Text="Double click: pinch twice" />
                         <ToggleMenuFlyoutItem x:Name="HoldItem" Text="Select / move: pinch, hold still, then move" />
                         <ToggleMenuFlyoutItem x:Name="ScrollItem" Text="Scroll: pinch and move up or down" />
                     </MenuFlyoutSubItem>

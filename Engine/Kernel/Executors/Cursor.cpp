@@ -10,7 +10,7 @@ namespace seentax
 {
     namespace
     {
-        // SendInput's absolute coordinates run 0..65535 across the desktop, whatever its size.
+        // SendInput's absolute coordinator = 0..65535 across the desktop, whatever its res is. (Do not change this one)
         constexpr float kAbsoluteMax = 65535.0f;
 
         LONG ToAbsolute(float fraction)
@@ -18,7 +18,7 @@ namespace seentax
             return static_cast<LONG>(std::lround(std::clamp(fraction, 0.0f, 1.0f) * kAbsoluteMax));
         }
 
-        bool SendMouseInput(DWORD flags, LONG dx, LONG dy)
+        bool SendMouseInput(DWORD flags, LONG dx, LONG dy)  // Sends simulated mouse event to Window (To remember jic)
         {
             INPUT input{};
             input.type = INPUT_MOUSE;
@@ -28,7 +28,7 @@ namespace seentax
             return SendInput(1, &input, sizeof(input)) == 1;
         }
 
-        // One SendInput call, so no other input can slip in between press and release.
+        // One SendInput call. No other input can slip in between press and release :)
         template <std::size_t N>
         bool SendButtons(const std::array<DWORD, N>& flags)
         {

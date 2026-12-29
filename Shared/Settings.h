@@ -20,7 +20,6 @@ namespace seentax
     {
         Off,
         IndexTap,
-        IndexDoubleTap,
         IndexHold,
         IndexHoldAndMove,
         IndexMove,
@@ -58,11 +57,11 @@ namespace seentax
         return std::nullopt;
     }
 
-    inline constexpr std::size_t kPoseCount = 7;
+    inline constexpr std::size_t kPoseCount = 6;
 
     using PoseBindings = std::array<Pose, kPointerActionCount>;
 
-    inline constexpr PoseBindings kDefaultPoses{ Pose::IndexTap, Pose::IndexHold, Pose::Off, Pose::IndexHoldAndMove, Pose::Fist, Pose::IndexMove };
+    inline constexpr PoseBindings kDefaultPoses{ Pose::IndexTap, Pose::IndexHold, Pose::IndexHoldAndMove, Pose::Fist, Pose::IndexMove };
 
     struct Settings
     {
@@ -82,10 +81,10 @@ namespace seentax
     inline constexpr std::array<std::string_view, 3> kInferenceDeviceNames{ "auto", "cpu", "gpu" };
     inline constexpr std::array<std::string_view, 4> kIdlePauseNames{ "never", "5-minutes", "10-minutes", "30-minutes" };
     inline constexpr std::array<std::string_view, kPoseCount> kPoseNames{
-        "off", "index-tap", "index-double-tap", "index-hold", "index-hold-and-move", "index-move", "fist",
+        "off", "index-tap", "index-hold", "index-hold-and-move", "index-move", "fist",
     };
     inline constexpr std::array<std::string_view, kPointerActionCount> kPointerActionNames{
-        "leftClick", "rightClick", "doubleClick", "pressAndHold", "minimizeWindow", "scroll",
+        "leftClick", "rightClick", "pressAndHold", "minimizeWindow", "scroll",
     };
 
     template <typename Enum, std::size_t N>
@@ -184,8 +183,6 @@ namespace seentax
     {
         switch (pose)
         {
-        case Pose::IndexDoubleTap:
-            return Gesture::DoubleTap;
         case Pose::IndexHold:
             return Gesture::Hold;
         case Pose::IndexHoldAndMove:
@@ -210,8 +207,6 @@ namespace seentax
             return pose == Pose::IndexTap;
         case PointerAction::RightClick:
             return pose == Pose::IndexHold;
-        case PointerAction::DoubleClick:
-            return pose == Pose::IndexDoubleTap;
         case PointerAction::PressAndHold:
             return pose == Pose::IndexHoldAndMove;
         case PointerAction::MinimizeWindow:

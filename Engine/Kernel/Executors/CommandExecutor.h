@@ -4,6 +4,7 @@
 #include <optional>
 
 #include "Cursor.h"
+#include "FileDetector.h"
 #include "InputCommand.h"
 
 namespace seentax
@@ -28,7 +29,7 @@ namespace seentax
         {
             int leftClicks = 0;
             int rightClicks = 0;
-            int doubleClicks = 0;
+            int filesOpened = 0;
             int holds = 0;
             int windowsMinimized = 0;
             float wheelNotches = 0.0f;
@@ -37,17 +38,19 @@ namespace seentax
 
     private:
         bool Move(Point2 desktopFraction, bool evenIfSamePixel);
+        bool OnFile() const;
         void Apply(ButtonAction button);
         void Scroll(int wheelDelta);
         void Perform(SystemAction action);
         void MinimizeFocused();
 
         const bool m_dryRun;
+        const FileDetector m_files;
         std::optional<Point2> m_lastMovePixel;
         bool m_leftDown = false;
         std::atomic<int> m_leftClicks{ 0 };
         std::atomic<int> m_rightClicks{ 0 };
-        std::atomic<int> m_doubleClicks{ 0 };
+        std::atomic<int> m_filesOpened{ 0 };
         std::atomic<int> m_holds{ 0 };
         std::atomic<int> m_windowsMinimized{ 0 };
         std::atomic<int> m_wheelDelta{ 0 };

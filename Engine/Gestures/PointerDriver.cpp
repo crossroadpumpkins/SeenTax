@@ -59,6 +59,7 @@ namespace seentax
         catch (const std::exception& error)
         {
             Log("Error in the cursor thread: {}", error.what());
+            m_failure.Put(error.what());
         }
         m_executor.ReleaseButtons(); // never leave the button down
         m_ongoing = OngoingGesture::None;

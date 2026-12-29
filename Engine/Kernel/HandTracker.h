@@ -59,7 +59,6 @@ namespace seentax
         HandModels& m_models;
         HandVerifier m_verifier;
         std::optional<SquareRegion> m_followRegion;
-        bool m_checkingNewHand = false;
         std::optional<SquareRegion> m_failedCandidate;
         std::optional<SquareRegion> m_activeRegion;
         Clock::time_point m_activeSeenAt{};

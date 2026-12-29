@@ -94,11 +94,6 @@ namespace seentax
             }
             if (!StillClosed(latest))
             {
-                if (ActionFor(Gesture::DoubleTap))
-                {
-                    Enter(State::WaitingForSecondPinch, now);
-                    return {};
-                }
                 return Perform(Gesture::Tap, now);
             }
             if (m_trigger != Trigger::Fist && MovedAway(latest))
@@ -109,30 +104,6 @@ namespace seentax
 
         case State::LongPress:
             return WhileLongPressed(latest, now);
-
-        case State::WaitingForSecondPinch:
-            if (SecondPinchStarted(latest))
-            {
-                BeginPinch(latest);
-                Enter(State::SecondPinch, now);
-                return {};
-            }
-            if (!latest.handPresent || elapsed >= DoubleTapWindow())
-            {
-                return Perform(Gesture::Tap, now); // the tap was complete, so it clicks even if the hand left
-            }
-            return {};
-
-        case State::SecondPinch:
-            if (!latest.handPresent)
-            {
-                return Cancel(now);
-            }
-            if (!StillClosed(latest))
-            {
-                return Perform(Gesture::DoubleTap, now);
-            }
-            return elapsed > MaxTapDuration() ? Ignore(GestureEvent::HeldTooLong, latest, now) : PointerCommand{};
 
         case State::Holding:
         case State::Dragging:
@@ -226,22 +197,6 @@ namespace seentax
     bool PointerController::Closed(const PointerSample& sample) const
     {
         return m_trigger == Trigger::Fist ? sample.fist : sample.pinched;
-    }
-
-    bool PointerController::SecondPinchStarted(const PointerSample& sample) const
-    {
-        if (Closed(sample))
-        {
-            return true;
-        }
-        const bool pinchTrigger = m_trigger != Trigger::Fist;
-        return pinchTrigger && sample.handPresent && sample.pinchRatio < kSecondPinchBelow;
-    }
-
-    SteadyTime::duration PointerController::DoubleTapWindow() const
-    {
-        const std::chrono::duration<float> frames(kDoubleTapWindowFrames * m_frameSeconds);
-        return kDoubleTapWindow + std::chrono::duration_cast<SteadyTime::duration>(frames);
     }
 
     bool PointerController::FistTakesOver(const PointerSample& sample) const
@@ -345,8 +300,6 @@ namespace seentax
             return { m_spot, ButtonAction::LeftClick, GestureEvent::LeftClick };
         case PointerAction::RightClick:
             return { m_spot, ButtonAction::RightClick, GestureEvent::RightClick };
-        case PointerAction::DoubleClick:
-            return { m_spot, ButtonAction::DoubleClick, GestureEvent::DoubleClick };
         case PointerAction::MinimizeWindow:
             return { .event = GestureEvent::MinimizeWindow, .system = SystemAction::MinimizeWindow };
         case PointerAction::PressAndHold:

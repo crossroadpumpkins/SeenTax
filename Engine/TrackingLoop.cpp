@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <exception>
 #include <optional>
 #include <stdexcept>
@@ -13,6 +14,7 @@
 #include "Gestures/GesturePipeline.h"
 #include "HandRegion.h"
 #include "ImagePreprocessing.h"
+#include "Kernel/Executors/SystemActions.h"
 #include "Kernel/HandModels.h"
 #include "Kernel/HandTracker.h"
 #include "Kernel/HandOnlyMode.h"
@@ -95,7 +97,11 @@ namespace seentax
                 const bool wasFollowing = m_last.handFound;
                 FindHands(frame);
                 NoteHandCheck(wasFollowing);
-                BlockRealMouse(m_last.handFound && settings.blockRealMouse);
+                // A frame without a hand changes nothing: the block runs out by itself after HandOnlyMode::kHold.
+                if (m_last.handFound || !settings.blockRealMouse)
+                {
+                    BlockRealMouse(settings.blockRealMouse);
+                }
                 MeasureDistance(frame);
                 m_parts.hints.ShowDistance(m_distance.Distance());
                 Calibrate(&m_last, &frame);
@@ -355,6 +361,23 @@ namespace seentax
                           m_parts.gestures.TakeReport(seconds));
                 m_interval = TrackingInterval{};
                 m_parts.controlPanel.StateChanged();
+                WarnAboutAdminApp();
+            }
+
+            // Once per app: coming back to the same one doesn't warn again.
+            void WarnAboutAdminApp()
+            {
+                if (m_parts.dryRun || !m_last.handFound)
+                {
+                    return;
+                }
+                const auto process = FocusedAdminProcess();
+                if (process && process != m_warnedProcess)
+                {
+                    m_warnedProcess = process;
+                    Log("         The active application is running with administrator privileges. SeenTax may not function as expected.");
+                    m_parts.onAdminApp();
+                }
             }
 
             TrackingParts m_parts;
@@ -369,6 +392,7 @@ namespace seentax
             double m_fps = 0.0;
             bool m_paused = false;
             std::optional<InferenceDevice> m_device;
+            std::optional<std::uint32_t> m_warnedProcess;
         };
     }
 

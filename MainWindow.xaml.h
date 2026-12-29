@@ -64,7 +64,7 @@ namespace winrt::SeenTax::implementation
             seentax::PointerAction action;
             ToggleMenuFlyoutItem item;
         };
-        std::array<PoseItem, 5> PoseItems();
+        std::array<PoseItem, 4> PoseItems();
         seentax::PoseBindings ChosenPoses();
         winrt::fire_and_forget ShowStartupTask();
         winrt::fire_and_forget ChangeStartupTask(bool on);
@@ -76,6 +76,7 @@ namespace winrt::SeenTax::implementation
         std::optional<seentax::EngineState> m_state;
         std::uint64_t m_sentSeq = 0;
         bool m_applying = false;
+        bool m_showSettingsOnceLoaded = false;
         seentax::PoseBindings m_poses = seentax::kDefaultPoses;
         std::vector<std::wstring> m_cameraIds;
         std::wstring m_cameraError; // empty while the camera works

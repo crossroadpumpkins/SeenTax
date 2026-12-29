@@ -49,13 +49,11 @@ namespace seentax
         None,
         LeftClick,
         RightClick,
-        DoubleClick,
         MinimizeWindow,
         Scroll,
         Hold,
         LetGo,
         LetGoHandLost,
-        HeldTooLong,
         HandMoving,
         LooksLikeFist,
         TooSoon,
@@ -71,8 +69,6 @@ namespace seentax
             return "left click";
         case GestureEvent::RightClick:
             return "right click";
-        case GestureEvent::DoubleClick:
-            return "double click";
         case GestureEvent::MinimizeWindow:
             return "minimize window";
         case GestureEvent::Scroll:
@@ -83,8 +79,6 @@ namespace seentax
             return "let go";
         case GestureEvent::LetGoHandLost:
             return "let go: hand lost";
-        case GestureEvent::HeldTooLong:
-            return "no click: second tap held too long";
         case GestureEvent::HandMoving:
             return "no click: hand was moving";
         case GestureEvent::LooksLikeFist:
@@ -103,7 +97,7 @@ namespace seentax
 
     constexpr bool IsClick(GestureEvent event)
     {
-        return event == GestureEvent::LeftClick || event == GestureEvent::RightClick || event == GestureEvent::DoubleClick;
+        return event == GestureEvent::LeftClick || event == GestureEvent::RightClick;
     }
 
     constexpr std::wstring_view LabelFor(GestureEvent event)
@@ -114,8 +108,6 @@ namespace seentax
             return L"Click";
         case GestureEvent::RightClick:
             return L"Right click";
-        case GestureEvent::DoubleClick:
-            return L"Double click";
         case GestureEvent::MinimizeWindow:
             return L"Minimize";
         default:
@@ -153,25 +145,23 @@ namespace seentax
     enum class Gesture : std::uint8_t
     {
         Tap,
-        DoubleTap,
         Hold,
         HoldAndMove,
         Move,
     };
 
-    inline constexpr std::size_t kGestureCount = 5;
+    inline constexpr std::size_t kGestureCount = 4;
 
     enum class PointerAction : std::uint8_t
     {
         LeftClick,
         RightClick,
-        DoubleClick,
         PressAndHold,
         MinimizeWindow,
         Scroll,
     };
 
-    inline constexpr std::size_t kPointerActionCount = 6;
+    inline constexpr std::size_t kPointerActionCount = 5;
 
     using TriggerGestures = std::array<std::optional<PointerAction>, kGestureCount>;
     using GestureMap = std::array<TriggerGestures, kTriggerCount>;
@@ -191,10 +181,6 @@ namespace seentax
     {
     public:
         static constexpr std::chrono::milliseconds kMaxTapDuration{ 1000 }; // a release can be noticed up to 0.5 s late
-        static constexpr std::chrono::milliseconds kDoubleTapWindow{ 700 }; // delays every left click; some recorded double taps took 1.0 s
-        static constexpr float kDoubleTapWindowFrames = 2.0f;
-        static constexpr float kSecondPinchBelow = 0.42f; // a double tap's second pinch is shallower
-        static_assert(kSecondPinchBelow > PinchDetector::kPressBelow && kSecondPinchBelow < PinchDetector::kReleaseAbove);
         static constexpr std::chrono::milliseconds kPinchLookBack{ 100 }; // clicks land where the hand was just before the pinch
         static constexpr std::chrono::milliseconds kSettleTime{ 300 }; // the first frames of a hand are the least reliable
         static constexpr float kMaxPinchStartSpeed = 0.24f; // camera picture widths per second
@@ -231,8 +217,6 @@ namespace seentax
         {
             Following,
             FirstPinch,
-            WaitingForSecondPinch,
-            SecondPinch,
             LongPress,
             Holding,
             Dragging,
@@ -247,8 +231,6 @@ namespace seentax
         std::optional<Trigger> StartingTrigger(const PointerSample& sample) const;
         bool Uses(Trigger trigger) const;
         bool Closed(const PointerSample& sample) const;
-        bool SecondPinchStarted(const PointerSample& sample) const;
-        SteadyTime::duration DoubleTapWindow() const;
         bool FistTakesOver(const PointerSample& sample) const;
         static bool HandOpen(const PointerSample& sample);
         std::chrono::milliseconds MaxTapDuration() const;

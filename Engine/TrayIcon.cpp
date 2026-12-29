@@ -124,6 +124,11 @@ namespace seentax
         Notify(kTitle, text, NIIF_ERROR);
     }
 
+    void TrayIcon::ShowWarning(std::wstring_view text)
+    {
+        Notify(kTitle, text, NIIF_WARNING);
+    }
+
     void TrayIcon::Notify(std::wstring_view title, std::wstring_view text, DWORD flags)
     {
         auto data = IconData(m_window);

@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include <winml/onnxruntime_cxx_api.h>
 #include <winrt/base.h>
@@ -24,14 +25,14 @@ namespace
 
     constexpr std::string_view kUsage =
         "Usage:\n"
-        "  Engine.exe                          follow the hand and move the cursor\n"
-        "  Engine.exe --no-cursor              follow the hand but never touch the mouse\n"
-        "  Engine.exe --seconds N              stop on its own after N seconds\n"
-        "  Engine.exe --fail-camera-after N    test: the camera fails for 10 seconds, N seconds after the start\n"
-        "  Engine.exe --fail-gpu-after N       test: the same for the models while they run on the GPU\n"
-        "  Engine.exe --photo FILE             find the hand in a photo and log the 21 points\n"
-        "  Engine.exe --photo FILE --device D  the same with the models on D: cpu (the default), gpu or auto\n"
-        "  Engine.exe --benchmark FILE         time the models on cpu, gpu and auto with a photo";
+        "  Host.exe                          follow the hand and move the cursor\n"
+        "  Host.exe --no-cursor              follow the hand but never touch the mouse\n"
+        "  Host.exe --seconds N              stop on its own after N seconds\n"
+        "  Host.exe --fail-camera-after N    test: the camera fails for 10 seconds, N seconds after the start\n"
+        "  Host.exe --fail-gpu-after N       test: the same for the models while they run on the GPU\n"
+        "  Host.exe --photo FILE             find the hand in a photo and log the 21 points\n"
+        "  Host.exe --photo FILE --device D  the same with the models on D: cpu (the default), gpu or auto\n"
+        "  Host.exe --benchmark FILE         time the models on cpu, gpu and auto with a photo";
 
     struct Arguments
     {
@@ -133,6 +134,12 @@ namespace
     int Run(const Arguments& args)
     {
         KeepFullSpeedInBackground();
+        std::optional<EnginePipes> pipes;
+        if (!args.benchmark && !args.photo)
+        {
+            // Before the models load: until then the Control Panel sees no Engine and would start a second one.
+            pipes = ClaimPipes();
+        }
         Ort::Env env(ORT_LOGGING_LEVEL_WARNING, "SeenTax", LogOrtMessage, nullptr);
         Log("Windows ML devices: {}", ListEpDevices(env));
         HandModels models(env);
@@ -142,9 +149,9 @@ namespace
             Log("Windows ML devices in detail:{}", EpDeviceDetails(env));
             return RunBenchmark(*args.benchmark, models);
         }
-        if (!args.photo)
+        if (pipes)
         {
-            return RunLiveTracking(args.live, models);
+            return RunLiveTracking(args.live, models, std::move(*pipes));
         }
         Log("Palm detector:\n{}", models.palmDetector.Signature());
         Log("Landmark model:\n{}", models.landmarkModel.Signature());

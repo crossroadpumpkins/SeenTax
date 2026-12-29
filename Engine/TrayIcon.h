@@ -26,6 +26,7 @@ namespace seentax
 
         void ShowState(bool trackingOn, bool cameraFailed);
         void ShowError(std::wstring_view text);
+        void ShowWarning(std::wstring_view text);
 
     private:
         static LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam);

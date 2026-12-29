@@ -11,7 +11,6 @@ namespace seentax
         None,
         LeftClick,
         RightClick,
-        DoubleClick,
         LeftDown,
         LeftUp,
     };

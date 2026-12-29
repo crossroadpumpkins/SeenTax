@@ -138,7 +138,13 @@ namespace winrt::SeenTax::implementation
         m_toolbarWidth = kEstimatedToolbarWidth;
         FitWindowToContent();
         MoveToTopCenter();
-        Toolbar().Loaded([this](IInspectable const&, RoutedEventArgs const&) { FitWindowToToolbar(); });
+        Toolbar().Loaded([this](IInspectable const&, RoutedEventArgs const&) {
+            FitWindowToToolbar();
+            if (std::exchange(m_showSettingsOnceLoaded, false))
+            {
+                ShowSettingsMenu();
+            }
+        });
     }
 
     // AppWindow works in physical pixels. Before the content has loaded, the window is still on the main
@@ -346,7 +352,14 @@ namespace winrt::SeenTax::implementation
         switch (window)
         {
         case seentax::PanelWindow::Settings:
-            ShowSettingsMenu();
+            if (Toolbar().IsLoaded())
+            {
+                ShowSettingsMenu();
+            }
+            else
+            {
+                m_showSettingsOnceLoaded = true;
+            }
             break;
         case seentax::PanelWindow::None:
             break;
@@ -355,6 +368,7 @@ namespace winrt::SeenTax::implementation
 
     void MainWindow::ShowSettingsMenu()
     {
+        seentax::RestoreIfMinimized(AppWindow());
         Activate();
         if (SettingsButton().IsEnabled())
         {
@@ -459,11 +473,10 @@ namespace winrt::SeenTax::implementation
         ShowChoice(CameraMenu(), chosen == m_cameraIds.end() ? 0 : static_cast<std::size_t>(chosen - m_cameraIds.begin()));
     }
 
-    std::array<MainWindow::PoseItem, 5> MainWindow::PoseItems()
+    std::array<MainWindow::PoseItem, 4> MainWindow::PoseItems()
     {
         return { { { PointerAction::LeftClick, LeftClickItem() },
                    { PointerAction::RightClick, RightClickItem() },
-                   { PointerAction::DoubleClick, DoubleClickItem() },
                    { PointerAction::PressAndHold, HoldItem() },
                    { PointerAction::Scroll, ScrollItem() } } };
     }

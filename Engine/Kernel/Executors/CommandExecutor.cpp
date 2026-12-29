@@ -5,6 +5,7 @@
 
 #include "Log.h"
 #include "SystemActions.h"
+#include "WindowsHeaders.h"
 
 namespace seentax
 {
@@ -13,6 +14,16 @@ namespace seentax
         bool SamePixel(Point2 a, Point2 b)
         {
             return std::lround(a.x) == std::lround(b.x) && std::lround(a.y) == std::lround(b.y);
+        }
+
+        bool KeyDown(int key)
+        {
+            return (GetAsyncKeyState(key) & 0x8000) != 0;
+        }
+
+        bool SelectingSeveral()
+        {
+            return KeyDown(VK_CONTROL) || KeyDown(VK_SHIFT);
         }
     }
 
@@ -55,8 +66,13 @@ namespace seentax
 
     CommandExecutor::Activity CommandExecutor::TakeActivity()
     {
-        return { m_leftClicks.exchange(0),    m_rightClicks.exchange(0), m_doubleClicks.exchange(0), m_holds.exchange(0),
+        return { m_leftClicks.exchange(0),    m_rightClicks.exchange(0), m_filesOpened.exchange(0), m_holds.exchange(0),
                  m_windowsMinimized.exchange(0), static_cast<float>(m_wheelDelta.exchange(0)) / kWheelNotch };
+    }
+
+    bool CommandExecutor::OnFile() const
+    {
+        return m_lastMovePixel && m_files.FileAt(*m_lastMovePixel);
     }
 
     void CommandExecutor::Apply(ButtonAction button)
@@ -65,16 +81,19 @@ namespace seentax
         switch (button)
         {
         case ButtonAction::LeftClick:
+            if (!SelectingSeveral() && OnFile())
+            {
+                Log("         opening the file under the pointer");
+                ++m_filesOpened;
+                send = DoubleClickLeftButton; // how Windows opens files
+                break;
+            }
             ++m_leftClicks;
             send = ClickLeftButton;
             break;
         case ButtonAction::RightClick:
             ++m_rightClicks;
             send = ClickRightButton;
-            break;
-        case ButtonAction::DoubleClick:
-            ++m_doubleClicks;
-            send = DoubleClickLeftButton;
             break;
         case ButtonAction::LeftDown:
             ++m_holds;

@@ -53,6 +53,7 @@ namespace seentax
         Point2 m_handCenterFrom;
         bool m_handHeld = false;
         bool m_scrolling = false;
+        std::string_view m_continueWhy; // set until the area has moved to the cursor
         TimedEvent m_lastEvent;
         PointerDriver m_driver; // last: its thread starts in the constructor
     };

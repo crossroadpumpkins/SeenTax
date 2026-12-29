@@ -2,6 +2,8 @@
 
 #include <optional>
 
+#include "ServerPipe.h"
+
 namespace seentax
 {
     struct HandModels;
@@ -14,5 +16,14 @@ namespace seentax
         std::optional<int> failGpuAfterSeconds;
     };
 
-    int RunLiveTracking(const LiveOptions& options, HandModels& models);
+    struct EnginePipes
+    {
+        ServerPipe control;
+        ServerPipe preview;
+    };
+
+    // Throws if another Engine is running.
+    EnginePipes ClaimPipes();
+
+    int RunLiveTracking(const LiveOptions& options, HandModels& models, EnginePipes pipes);
 }

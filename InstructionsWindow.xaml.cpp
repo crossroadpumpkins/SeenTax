@@ -170,7 +170,6 @@ namespace winrt::SeenTax::implementation
     {
         ShowPose(LeftClickPose(), LeftClickHowTo(), PointerAction::LeftClick, poses);
         ShowPose(RightClickPose(), RightClickHowTo(), PointerAction::RightClick, poses);
-        ShowPose(DoubleClickPose(), DoubleClickHowTo(), PointerAction::DoubleClick, poses);
         ShowPose(HoldPose(), HoldHowTo(), PointerAction::PressAndHold, poses);
         ShowPose(ScrollPose(), ScrollHowTo(), PointerAction::Scroll, poses);
         ShowPose(MinimizePose(), MinimizeHowTo(), PointerAction::MinimizeWindow, poses);
@@ -193,7 +192,6 @@ namespace winrt::SeenTax::implementation
         MoveArea().PointerEntered([this](IInspectable const&, PointerRoutedEventArgs const&) { ShowWorked(MoveResult(), m_tries.move); });
         LeftClickArea().Tapped([this](IInspectable const&, TappedRoutedEventArgs const&) { ShowWorked(LeftClickResult(), m_tries.leftClick); });
         RightClickArea().RightTapped([this](IInspectable const&, RightTappedRoutedEventArgs const&) { ShowWorked(RightClickResult(), m_tries.rightClick); });
-        DoubleClickArea().DoubleTapped([this](IInspectable const&, DoubleTappedRoutedEventArgs const&) { ShowWorked(DoubleClickResult(), m_tries.doubleClick); });
         ScrollList().ViewChanged([this](IInspectable const&, ScrollViewerViewChangedEventArgs const&) { OnScrolled(); });
         ListenToDrag();
         ListenToMinimizePractice();

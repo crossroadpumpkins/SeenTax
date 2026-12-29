@@ -76,7 +76,7 @@ namespace seentax
         frame.check = m_verifier.Next(SightingOf(frame, image), time);
         if (frame.check == HandCheck::Hand)
         {
-            frame.newHand = !wasFollowing && m_checkingNewHand;
+            frame.newHand = !wasFollowing;
             Keep(frame, time);
         }
         else if (frame.check == HandCheck::Checking)
@@ -142,7 +142,6 @@ namespace seentax
             if (frame.check == HandCheck::Checking)
             {
                 m_followRegion = HandRegionFromLandmarks(frame.landmarks);
-                m_checkingNewHand = m_activeRegion.has_value();
                 return frame;
             }
             if (tried == 1)

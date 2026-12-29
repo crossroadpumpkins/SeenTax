@@ -46,7 +46,7 @@ namespace seentax
         void Stop();
 
         bool HasPicture() const;
-        // Only meaningful after StartAsync. Empty while the camera works.
+        //Only meaningful after StartAsync. Empty while the camera works.
         std::optional<std::string> Problem() const;
 
         const std::string& Description() const { return m_description; }
